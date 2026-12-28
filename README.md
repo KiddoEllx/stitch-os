@@ -155,3 +155,5 @@ Remove-Item Env:STITCH_DATABASE
 | Webview does not start | Verify WebView2 Evergreen and check terminal errors. |
 
 This is a source-checkout workflow. Vite's build produces frontend assets only. The Rust shell locates Python relative to the build checkout. Standalone packaging, an embedded interpreter and installer testing are deferred.
+#   s t i t c h o s  
+ 
