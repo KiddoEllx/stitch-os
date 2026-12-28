@@ -1,0 +1,17 @@
+/.tools/
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache
+.env
+.env.*
+!.env.example
+*.sqlite3*
+*.log
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+node_modules/
+dist/
+coverage/
+target/
+frontend/src-tauri/gen/
+*.tsbuildinfo

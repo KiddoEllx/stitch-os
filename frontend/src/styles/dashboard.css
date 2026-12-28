@@ -1,0 +1,124 @@
+.dashboard .shell {
+  width: min(840px, 92%);
+  margin-inline: auto;
+}
+.dashboard header {
+  border-bottom: var(--border);
+  background: var(--color-panel);
+}
+.dashboard header .shell {
+  height: 56px;
+}
+.dashboard header svg:first-child {
+  color: var(--color-focus);
+}
+.brand {
+  font-size: var(--text-title);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.dashboard main {
+  padding-block: clamp(24px, 6vh, 64px);
+  display: grid;
+  gap: 32px;
+}
+.launch,
+.services {
+  background: var(--color-panel);
+  border: var(--border);
+  border-radius: var(--radius-panel);
+}
+.launch {
+  position: relative;
+  padding: 28px;
+  isolation: isolate;
+  overflow: hidden;
+}
+.launch h1 {
+  font-size: var(--text-heading);
+}
+.launch p {
+  color: var(--color-secondary);
+  margin: 6px 0 20px;
+  max-width: 60%;
+}
+.launch svg.motif {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38%;
+  height: 94%;
+  color: var(--color-focus);
+}
+.section-head,
+.connection,
+.indicator,
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.section-head {
+  margin-bottom: 12px;
+}
+.section-head p {
+  margin-left: auto;
+}
+.connection {
+  padding: 16px 20px;
+}
+.connection + .connection {
+  border-top: var(--border);
+}
+.chip {
+  background: var(--color-raised);
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  justify-content: center;
+}
+.connection h3 {
+  font-size: 14px;
+}
+.indicator {
+  margin-left: auto;
+  gap: 6px;
+  color: var(--color-secondary);
+  font-weight: 500;
+}
+[data-state="Connected"] {
+  color: var(--color-success);
+}
+[data-state="Disconnected"] {
+  color: var(--color-danger);
+}
+.dashboard .alert {
+  margin-top: 12px;
+}
+.dashboard dl {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 16px;
+  margin-top: 12px;
+  border-top: var(--border);
+  padding-top: 16px;
+}
+.dashboard dt {
+  color: var(--color-secondary);
+  font-size: var(--text-label);
+  margin-bottom: 4px;
+}
+@media (max-height: 660px) {
+  .dashboard main {
+    padding-block: 20px;
+    gap: 20px;
+  }
+  .launch {
+    padding: 20px;
+  }
+  .connection {
+    padding: 10px 16px;
+  }
+}
