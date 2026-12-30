@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { AlertTriangle, Download, FileText, X } from "lucide-react";
 import type { Loaded } from "./load";
+import { threadHex } from "./replay";
 import "./export.css";
 
 interface Report {
@@ -60,6 +61,18 @@ export function ExportDialog({
       <div className="dst-head">
         <div>
           <h2 id="dst-title">Export DST</h2>
+          {data.replay.source?.design.layers.some(
+            (l) =>
+              l.visible &&
+              l.objects.some(
+                (o) => o.visible && o.parameters.stitch_type === "MANUAL",
+              ),
+          ) && (
+            <p>
+              Manual stitches are never split. DST rounds to 0.1 mm. A movement
+              that collapses or exceeds 12.1 mm on either axis blocks export.
+            </p>
+          )}
           <p>
             <bdi>{data.replay.name}</bdi> · Rev {data.replay.revision} · Full
             plan
@@ -166,6 +179,12 @@ function Review({
       <p role="status">Checking the full plan…</p>
     );
   const p = prepared.report;
+  const excluded =
+    data.replay.source?.design.layers.flatMap((layer) =>
+      layer.objects
+        .filter((obj) => !layer.visible || !obj.visible)
+        .map((obj) => (layer.name ?? layer.id) + " / " + (obj.name ?? obj.id)),
+    ) ?? [];
   const palette = new Map(
     data.replay.threads.map((t, i) => [
       t.id,
@@ -204,14 +223,20 @@ function Review({
           ))}
         </div>
         <div className="dst-review">
+          {excluded.length > 0 && (
+            <div className="warnings">
+              <h3>Hidden · excluded from DST ({excluded.length})</h3>
+              <ul>
+                {excluded.map((name, i) => (
+                  <li key={i}>{name}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <h3>Thread order</h3>
           <ol>
             {p.thread_ids.map((id, i) => {
               const t = palette.get(id)!;
-              const hex = [t.color.red, t.color.green, t.color.blue]
-                .map((v) => v.toString(16).padStart(2, "0"))
-                .join("")
-                .toUpperCase();
               return (
                 <li key={i}>
                   <span>{i + 1}.</span>
@@ -222,7 +247,7 @@ function Review({
                       {t.manufacturer} {t.catalog_number}
                     </bdi>
                   </div>
-                  <small>#{hex}</small>
+                  <small>{threadHex(t.color)}</small>
                 </li>
               );
             })}

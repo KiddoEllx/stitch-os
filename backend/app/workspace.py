@@ -1,0 +1,117 @@
+"""Durable workspace boundary. Files contain source and a checked plan, never UI state."""
+
+import json
+
+from pydantic import ValidationError
+
+from app.domain.plan import StitchPlan
+from app.domain.serialization import parse_document
+from app.engines.plan_review import MAX_COMMANDS, EditSource, PlanSnapshot
+from app.preview import RUNNING, SATIN, SEQUENCING, TATAMI, regenerate
+
+MAX_WORKSPACE = 16 * 1024 * 1024
+
+
+def _document(data: bytes) -> dict:
+    if len(data) > MAX_WORKSPACE:
+        raise ValueError("Workspace exceeds 16 MiB.")
+    try:
+        doc = parse_document(data)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError("Invalid UTF-8 JSON workspace.") from exc
+    if not isinstance(doc, dict):
+        raise ValueError("Expected a STITCH OS workspace.")
+    return doc
+
+
+def _options() -> dict:
+    return {
+        "running": RUNNING.model_dump(mode="json"),
+        "satin": SATIN.model_dump(mode="json"),
+        "tatami": TATAMI.model_dump(mode="json"),
+        "sequencing": SEQUENCING.model_dump(mode="json"),
+    }
+
+
+def _same(left: object, right: object) -> bool:
+    # JSON equality with distinct boolean and number types (True == 1 in Python).
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(_same(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _same(a, b) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, float) and type(right) is int:
+        return left == right
+    return type(left) is type(right) and left == right
+
+
+def _check(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSource:
+    if source.design.revision >= 2**53:
+        raise ValueError("Design revision exceeds the viewer's integer precision.")
+    if plan:
+        if not plan.finalized or plan.is_outdated(source.design):
+            raise ValueError("Expected the finalized plan for this source revision.")
+        plan.validate_threads(source.design.palette)
+    elif any(
+        obj.visible for layer in source.design.layers if layer.visible for obj in layer.objects
+    ):
+        raise ValueError("Absent plan does not match the visible source.")
+    regenerated = regenerate(source)
+    assert regenerated is not None
+    expected = regenerated.plan if isinstance(regenerated, PlanSnapshot) else None
+    if expected != plan:
+        raise ValueError("Saved plan does not match the regenerated workspace.")
+    return regenerated
+
+
+def serialize_workspace(snapshot: bytes) -> bytes:
+    """Accept the committed preview bytes, or the source alone for an empty workspace."""
+    doc = _document(snapshot)
+    if "plan" in doc:
+        view = PlanSnapshot.model_validate(doc)
+        if view.edit_source is None:
+            raise ValueError("Legacy projects are read-only.")
+        source, plan = view.edit_source, view.plan
+    else:
+        source, plan = EditSource.model_validate(doc), None
+    _check(source, plan)
+    data = json.dumps(
+        {
+            "workspace_version": 1,
+            "source": source.model_dump(mode="json"),
+            "options": _options(),
+            "stitch_plan": plan.model_dump(mode="json") if plan else None,
+        },
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    ).encode()
+    if len(data) > MAX_WORKSPACE:
+        raise ValueError("Workspace exceeds 16 MiB.")
+    return data
+
+
+def open_workspace(data: bytes) -> PlanSnapshot | EditSource:
+    doc = _document(data)
+    if not _same(doc.get("workspace_version"), 1):
+        raise ValueError("Unsupported workspace version. Expected .stitchos version 1.")
+    if doc.keys() != {"workspace_version", "source", "options", "stitch_plan"} or not _same(
+        doc["options"], _options()
+    ):
+        raise ValueError("Incomplete or unsupported workspace settings.")
+    raw = doc["stitch_plan"]
+    commands = raw.get("commands") if isinstance(raw, dict) else None
+    if isinstance(commands, list) and len(commands) > MAX_COMMANDS:
+        raise ValueError(f"Viewer limit is {MAX_COMMANDS:,} commands.")
+    try:
+        source = EditSource.model_validate(doc["source"])
+        plan = StitchPlan.model_validate(raw) if raw is not None else None
+    except ValidationError as exc:
+        raise ValueError("Invalid workspace source, references or plan.") from exc
+    # Require every durable field, including default-valued and optional settings.
+    if not _same(source.model_dump(mode="json"), doc["source"]) or (
+        plan and not _same(plan.model_dump(mode="json"), raw)
+    ):
+        raise ValueError("Incomplete workspace source or plan.")
+    return _check(source, plan)

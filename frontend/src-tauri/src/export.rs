@@ -122,14 +122,29 @@ pub fn discard_dst(exports: tauri::State<'_, Exports>, ticket: String) {
     }
 }
 
+pub enum Dialog {
+    Open,
+    Project,
+    Sheet,
+    Dst,
+}
+
 #[cfg(windows)]
-fn choose(owner: usize, sheet: bool) -> Result<Option<PathBuf>, String> {
+pub fn choose(owner: usize, kind: Dialog) -> Result<Option<PathBuf>, String> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows_sys::Win32::UI::Controls::Dialogs::*;
-    let (filter, extension) = if sheet {
-        ("Thread sheet (*.txt)\0*.txt\0\0", "txt\0")
-    } else {
-        ("Tajima DST (*.dst)\0*.dst\0\0", "dst\0")
+    let open = matches!(kind, Dialog::Open);
+    let (filter, extension) = match kind {
+        Dialog::Sheet => ("Thread sheet (*.txt)\0*.txt\0\0", "txt\0"),
+        Dialog::Dst => ("Tajima DST (*.dst)\0*.dst\0\0", "dst\0"),
+        Dialog::Open => (
+            "STITCH OS (*.stitchos; *.json)\0*.stitchos;*.json\0\0",
+            "stitchos\0",
+        ),
+        Dialog::Project => (
+            "Editable project (*.stitchos)\0*.stitchos\0\0",
+            "stitchos\0",
+        ),
     };
     let filter: Vec<u16> = filter.encode_utf16().collect();
     let ext: Vec<u16> = extension.encode_utf16().collect();
@@ -144,19 +159,29 @@ fn choose(owner: usize, sheet: bool) -> Result<Option<PathBuf>, String> {
         nMaxFile: name.len() as u32,
         Flags: OFN_EXPLORER
             | OFN_NOCHANGEDIR
-            | OFN_OVERWRITEPROMPT
             | OFN_PATHMUSTEXIST
             | OFN_HIDEREADONLY
-            | OFN_NOREADONLYRETURN,
+            | if open {
+                OFN_FILEMUSTEXIST
+            } else {
+                OFN_OVERWRITEPROMPT | OFN_NOREADONLYRETURN
+            },
         ..Default::default()
     };
     // SAFETY: All UTF-16 buffers and the owner window live through this synchronous dialog.
-    if unsafe { GetSaveFileNameW(&mut dialog) } == 0 {
+    if unsafe {
+        if open {
+            GetOpenFileNameW(&mut dialog)
+        } else {
+            GetSaveFileNameW(&mut dialog)
+        }
+    } == 0
+    {
         // SAFETY: Query on the same thread immediately after the failed dialog.
         return if unsafe { CommDlgExtendedError() } == 0 {
             Ok(None)
         } else {
-            Err("Cannot open Save As.".into())
+            Err("Cannot show the file dialog.".into())
         };
     }
     let end = name
@@ -167,11 +192,11 @@ fn choose(owner: usize, sheet: bool) -> Result<Option<PathBuf>, String> {
 }
 
 #[cfg(not(windows))]
-fn choose(_: usize, _: bool) -> Result<Option<PathBuf>, String> {
+pub fn choose(_: usize, _: Dialog) -> Result<Option<PathBuf>, String> {
     Err("Native export requires Windows.".into())
 }
 
-fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
+pub fn replace(path: &Path, data: &[u8], check: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let tmp = path.with_file_name(format!(
         ".stitch-{}-{}.tmp",
@@ -181,7 +206,9 @@ fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     let mut file = OpenOptions::new().create_new(true).write(true).open(&tmp)?;
     let result = file.write_all(data).and_then(|_| file.sync_all());
     drop(file);
-    let result = result.and_then(|_| fs::rename(&tmp, path));
+    let result = result
+        .and_then(|_| check())
+        .and_then(|_| fs::rename(&tmp, path));
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
     }
@@ -222,8 +249,10 @@ fn save(
     {
         return Err(format!("Choose a filename ending in .{ext}."));
     }
-    replace(&path, if sheet { &files.sheet } else { &files.dst })
-        .map_err(|_| "Save failed. Check folder permissions, disk space and open files.")?;
+    replace(&path, if sheet { &files.sheet } else { &files.dst }, || {
+        Ok(())
+    })
+    .map_err(|_| "Save failed. Check folder permissions, disk space and open files.")?;
     Ok(true)
 }
 
@@ -243,7 +272,9 @@ pub async fn save_dst(
     };
     let slot = exports.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        save(&slot, &ticket, sheet, || choose(owner, sheet))
+        save(&slot, &ticket, sheet, || {
+            choose(owner, if sheet { Dialog::Sheet } else { Dialog::Dst })
+        })
     })
     .await
     .map_err(|_| "Save interrupted")?

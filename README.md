@@ -1,6 +1,6 @@
 # STITCH OS
 
-STITCH OS is an offline-first Windows desktop project for embroidery design and digitizing. Phase 01 includes the development dashboard, local API, SQLite connectivity, [embroidery data model](docs/EMBROIDERY_DATA_MODEL.md), [computational geometry](docs/GEOMETRY_ENGINE.md), [running stitches](docs/RUNNING_STITCH_ENGINE.md), [dual-rail satin stitches](docs/SATIN_STITCH_ENGINE.md), [Tatami fill](docs/TATAMI_FILL_ENGINE.md), [stitch sequencing](docs/STITCH_SEQUENCE_ENGINE.md), [stitch visualization](docs/STITCH_VISUALIZATION.md) and [Tajima DST export](docs/DST_EXPORT.md). The editor remains future work.
+STITCH OS is an offline-first Windows desktop project for embroidery design and digitizing. Phase 01 includes the development dashboard, local API, SQLite connectivity, [embroidery data model](docs/EMBROIDERY_DATA_MODEL.md), [computational geometry](docs/GEOMETRY_ENGINE.md), [running stitches](docs/RUNNING_STITCH_ENGINE.md), [dual-rail satin stitches](docs/SATIN_STITCH_ENGINE.md), [Tatami fill](docs/TATAMI_FILL_ENGINE.md), [stitch sequencing](docs/STITCH_SEQUENCE_ENGINE.md), [stitch visualization](docs/STITCH_VISUALIZATION.md) and [Tajima DST export](docs/DST_EXPORT.md). Phase 02 adds the editor and [editable projects](docs/STITCH_VISUALIZATION.md#editable-projects-and-recovery).
 
 ## Start here
 
@@ -15,7 +15,11 @@ For another checkout, open its folder in PowerShell and complete the installatio
 
 Close the desktop window to stop the app and its Python process. If the development command is still watching, press **Ctrl+C** in its PowerShell window. Avoid ending every Python or Node process.
 
-Click **Open Stitch Viewer** on the dashboard for the generated Zellige star. Choose **Example · Protected central hole** to inspect commands 20–23 with **Events** and **Travel** enabled. **Open Project JSON** reads a schema 1 project with a finalized, current plan. The arrow returns to the dashboard. See the [desktop design system](docs/DESIGN_SYSTEM.md) for shared controls, keyboard use and visual checks.
+Click **Open Stitch Viewer** for the generated Zellige star. Use **Both** or **Design outlines** to edit. **Open Project** (Ctrl+O) opens an editable `.stitchos` or a read-only schema 1 `.json` with a current finalized plan. **Save** (Ctrl+S) and **Save As** (Ctrl+Shift+S) write editable projects. The arrow returns to the dashboard.
+
+Choose **Keyboard Shortcuts** or press **F1** to [search the keyboard reference](docs/STITCH_VISUALIZATION.md#keyboard-shortcuts). Focus the canvas for V (Select), N (Edit Nodes), P (Pen) and F (Fit). Ctrl+Shift+E opens DST review.
+
+Autosave keeps committed changes in `%LOCALAPPDATA%\app.stitchos.desktop\Recovery`. On restart choose **Recover** for an unsaved copy, **Later** to defer, or **Discard** to delete that draft. Save recovered work explicitly. See [file format and recovery](docs/STITCH_VISUALIZATION.md#editable-projects-and-recovery).
 
 Choose **Export DST** to review the entire finalized plan. Inspect the jump trimming warnings, save the optional thread sheet separately, then use **Save DST** and choose a local .dst destination. See the [profile and sample commands](docs/DST_EXPORT.md) before using exported data.
 
@@ -62,7 +66,7 @@ The local launcher detects this workspace's optional, ignored `.tools` Rust GNU 
 
 The Python package `backend/app/domain` validates editable designs and optional machine-independent stitch plans. Its UTF-8 JSON codec runs independently of the desktop. To run just these tests from the root, use `.\backend\.venv\Scripts\python.exe -m pytest -q backend/tests/domain`.
 
-- **frontend/src** contains React, TypeScript, Vite, Tailwind, Zustand and Lucide. The UI uses Tauri for status, read-only previews and native export.
+- **frontend/src** contains React, TypeScript, Vite, Tailwind, Zustand and Lucide. The UI uses Tauri for status, preview and edit requests, project files, recovery and native export.
 - **frontend/src-tauri** contains the Rust shell and supervisor. No token is sent to JavaScript. A private pipe carries startup information. A new Python service chooses a free IPv4 loopback port. Rust uses authenticated HTTP without proxies or redirects.
 - **backend/app** contains FastAPI, Pydantic, Uvicorn, configuration, structured logging and SQLite infrastructure. Python owns the database. System information comes from real queries.
 - **docs** contains the [vision](docs/PROJECT_VISION.md), [architecture and future engines](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [engineering rules](docs/ENGINEERING_RULES.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md) and [current status](docs/DEVELOPMENT_STATUS.md).
@@ -132,6 +136,14 @@ For the [Phase 01 end-to-end review](docs/PHASE_01_E2E_REPORT.md), close STITCH 
 ```
 
 Each run prints a new ignored `.tools\phase01-*` directory for its report, logs, screenshots, projects and native exports. It needs the locked pyembroidery reader and a working WebView2 desktop. A missing prerequisite or failed stage stops the run with an error.
+
+For the [Phase 02 editor audit](docs/PHASE_02_E2E_REPORT.md), run the following from the root in an unlocked Windows session with STITCH OS closed:
+
+```powershell
+.\tests\phase02.ps1
+```
+
+This runs the locked suites and static checks, then drives the desktop with a fresh Tauri identifier, SQLite databases and recovery storage. `-NativeOnly` skips the suites and static checks. The runner prints the new `.tools\phase02-<GUID>` evidence directory. The matching disposable WebView2 profile and recovery directory are under `%LOCALAPPDATA%\app.stitchos.phase02-<GUID>`. It writes local test exports only.
 
 To smoke-test manually, launch the app, verify the version and both connections, retry and check the new timestamp. Close the window and look for the backend shutdown message. To exercise a database error, run with a directory as the database path in a fresh shell.
 

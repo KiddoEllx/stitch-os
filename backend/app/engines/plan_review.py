@@ -2,14 +2,33 @@
 
 from collections.abc import Iterator
 from math import hypot, isfinite
+from typing import Literal
 
 from app.domain.common import Identifier, Revision, Text, Value
-from app.domain.design import EmbroideryHoop
-from app.domain.geometry import Point2D
+from app.domain.design import EmbroideryDesign, EmbroideryHoop
+from app.domain.geometry import BoundingBox, ManualStitchPath, Path, Point2D
 from app.domain.plan import ColorChange, Jump, Stitch, StitchPlan, Trim
 from app.domain.threads import ThreadPalette
 
 MAX_COMMANDS = 150_000
+
+
+class EditSource(Value):
+    profile: Literal["workspace-v1"]
+    design: EmbroideryDesign
+
+
+class Target(Value):
+    object_id: Identifier
+    bounds: BoundingBox
+    filled: bool
+    can_fill: bool | None = None
+
+
+class Outline(Value):
+    thread_id: Identifier
+    path: Path | ManualStitchPath
+    target: Target | None = None
 
 
 class PlanSnapshot(Value):
@@ -22,6 +41,9 @@ class PlanSnapshot(Value):
     plan: StitchPlan
     provenance: list[dict] | None = None
     diagnostics: list[dict]
+    outlines: tuple[Outline, ...] = ()
+    edit_source: EditSource | None = None
+    review_layers: list[dict] | None = None
 
 
 def states(plan: StitchPlan) -> Iterator[tuple[Point2D, str, bool, int, int]]:
@@ -55,6 +77,10 @@ def states(plan: StitchPlan) -> Iterator[tuple[Point2D, str, bool, int, int]]:
 
 def check_plan(snapshot: PlanSnapshot) -> None:
     plan = snapshot.plan
+    if snapshot.edit_source:
+        design = snapshot.edit_source.design
+        if design.id != snapshot.design_id or design.revision != snapshot.revision:
+            raise ValueError("Stale source. Regenerate the plan for the current design.")
     if (
         not plan.finalized
         or plan.source_design_id != snapshot.design_id

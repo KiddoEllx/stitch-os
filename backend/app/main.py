@@ -18,8 +18,14 @@ from app.core.config import VERSION, Settings
 
 # Load native geometry dependencies before the Windows parent watcher blocks on stdin.
 from app.engines.dst import encode
+from app.engines.plan_review import EditSource
 from app.infrastructure.database import Database
-from app.preview import MAX_BYTES, Preview, example, open_project
+from app.layers import LayerEdit
+from app.preview import MAX_BYTES, Preview, example, open_project, regenerate
+from app.properties import PropertyEdit
+from app.threads import ThreadEdit
+from app.transforms import PathEdit, Transform
+from app.workspace import open_workspace, serialize_workspace
 
 log = logging.getLogger(__name__)
 
@@ -65,20 +71,41 @@ def create_app(settings: Settings) -> FastAPI:
 
     @app.post("/api/v1/preview/{kind}")
     async def stitch_preview(
-        kind: Literal["project", "motif", "hole", "dst", "dst-strict"], request: Request
+        kind: Literal[
+            "project",
+            "workspace",
+            "serialize",
+            "motif",
+            "hole",
+            "line",
+            "transform",
+            "path",
+            "layers",
+            "properties",
+            "threads",
+            "restore",
+            "dst",
+            "dst-strict",
+        ],
+        request: Request,
     ) -> Response:
         exporting = kind in ("dst", "dst-strict")
-        limit = 16 * 1024 * 1024 if exporting else MAX_BYTES
+        large = exporting or kind in ("restore", "workspace", "serialize")
+        limit = 16 * 1024 * 1024 if large else MAX_BYTES
         data = bytearray()
         async for chunk in request.stream():
             if len(data) + len(chunk) > limit:
-                if exporting:
+                if large:
                     return Response("Preview exceeds 16 MiB.", 413)
                 return Response("Choose a project JSON up to 12 MiB.", 413)
             data.extend(chunk)
 
         def build() -> Response:
             try:
+                if kind == "serialize":
+                    return Response(
+                        serialize_workspace(bytes(data)), media_type="application/json"
+                    )
                 if exporting:
                     result = encode(
                         Preview.model_validate_json(data), reject_trims=kind == "dst-strict"
@@ -91,14 +118,60 @@ def create_app(settings: Settings) -> FastAPI:
                         line.encode() + b"\n" + result.data,
                         media_type="application/octet-stream",
                     )
-                view = open_project(bytes(data)) if kind == "project" else example(kind)
+                edits = {
+                    "transform": Transform,
+                    "path": PathEdit,
+                    "layers": LayerEdit,
+                    "properties": PropertyEdit,
+                    "threads": ThreadEdit,
+                    "restore": EditSource,
+                }
+                if kind == "workspace":
+                    view = open_workspace(bytes(data))
+                elif kind in edits:
+                    model = edits[kind]
+                    view = regenerate(model.model_validate_json(data))
+                    if view is None:
+                        return Response(b"", media_type="application/octet-stream")
+                else:
+                    view = open_project(bytes(data)) if kind == "project" else example(kind)
             except ValidationError:
+                if kind in ("workspace", "serialize"):
+                    return Response("Invalid editable workspace.", 422)
+                if kind == "restore":
+                    return Response("Invalid workspace history source.", 422)
+                if kind == "threads":
+                    return Response("Check the thread name, RGB channels and selection.", 422)
+                if kind == "properties":
+                    return Response(
+                        "Invalid stitch settings. Check lengths, angle and split limits.",
+                        422,
+                    )
+                if kind == "layers":
+                    return Response("Invalid layer edit. Check names and selection.", 422)
+                if kind == "path":
+                    return Response(
+                        "Invalid path. Check endpoints, thread and stitch length.", 422
+                    )
+                if kind == "transform":
+                    return Response(
+                        "Invalid transform. Check dimensions and coordinates.",
+                        422,
+                    )
                 return Response("Invalid export data. Reopen a valid schema 1 project.", 422)
+            except ArithmeticError:
+                return Response("Coordinates exceed the supported precision.", 422)
             except ValueError as exc:
                 return Response(str(exc), 422)
-            return Response(
-                view.model_dump_json(exclude_none=True), media_type="application/json"
-            )
+            body = view.model_dump_json(exclude_none=True).encode()
+            if len(body) > 16 * 1024 * 1024:
+                if kind in edits or kind == "workspace":
+                    return Response("Regenerated preview exceeds 16 MiB.", 413)
+                # Preserve the existing transport budget for stitch-only review.
+                body = view.model_dump_json(
+                    exclude_none=True, exclude={"outlines", "review_layers"}
+                ).encode()
+            return Response(body, media_type="application/json")
 
         async with preview_lock:
             return await run_in_threadpool(build)

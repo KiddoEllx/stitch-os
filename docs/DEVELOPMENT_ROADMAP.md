@@ -22,8 +22,20 @@ The roadmap describes intended work. Completion and verification are recorded in
 | Step | Scope |
 | --- | --- |
 | 2.1 | [Desktop design system](DESIGN_SYSTEM.md) · dashboard, read-only viewer and export review · complete |
-
-Step 2.2 has not started.
+| 2.2 | [Professional Workspace Layout](STITCH_VISUALIZATION.md#workspace-layout) · viewer toolbar, responsive inspector, canvas and playback · complete |
+| 2.3 | [Interactive Design Canvas](STITCH_VISUALIZATION.md#interactive-design-canvas) · source outlines, combined view, millimeter cursor and rectangle zoom · complete |
+| 2.4 | [Selection and transform tools](STITCH_VISUALIZATION.md#selection-and-transforms) · object and group transforms, in-memory regeneration and export guards · complete |
+| 2.5 | [Pen Tool and Bézier Editor](STITCH_VISUALIZATION.md#pen-and-edit-nodes) · blank designs, Running paths and node editing · complete |
+| 2.6 | [Geometric Shape Tools](STITCH_VISUALIZATION.md#geometric-shape-tools) · drag and numeric creation of editable Running outlines · complete |
+| 2.7 | [Layers and Object Manager](STITCH_VISUALIZATION.md#layers-and-object-manager) · sewing order, visibility, locks, drawing layer and object selection · complete |
+| 2.8 | [Stitch Properties Inspector](STITCH_VISUALIZATION.md#stitch-properties) · Running, Triple Running, Satin, Tatami, explicit fill copies and mixed selection · complete |
+| 2.9 | [Thread Color Manager](STITCH_VISUALIZATION.md#thread-color-manager) · project palette, drawing thread, assignment, shared edits and sewing order · complete |
+| 2.10 | [Undo, redo and history](STITCH_VISUALIZATION.md#undo-redo-and-history) · session navigation, validated restoration and bounded history · complete |
+| 2.11 | [Grid, rulers, guides and snapping](STITCH_VISUALIZATION.md#grid-rulers-guides-and-snapping) · millimeter reference tools and pointer snapping · complete |
+| 2.12 | [Manual digitizing tools](STITCH_VISUALIZATION.md#manual-digitizing-tools) · explicit movements, dual-rail Satin, fill direction and traversal · complete |
+| 2.13 | [Editable projects, Save, Open, Autosave and Recovery](STITCH_VISUALIZATION.md#editable-projects-and-recovery) · Windows project files and independent recovery copies · complete |
+| 2.14 | [Keyboard shortcuts and in-app reference](STITCH_VISUALIZATION.md#keyboard-shortcuts) · focus-aware dispatch, toolbar hints and searchable reference · complete |
+| 2.15 | [Complete editor audit](PHASE_02_E2E_REPORT.md) · desktop workflow, independent DST checks, recovery, size boundaries and 100,000-stitch measurements · complete |
 
 ## Subsequent phases
 

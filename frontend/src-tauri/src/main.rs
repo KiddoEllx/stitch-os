@@ -2,6 +2,7 @@
 
 mod backend;
 mod export;
+mod projects;
 
 use backend::{Backend, Status};
 use std::sync::{Arc, Mutex};
@@ -37,7 +38,11 @@ async fn stitch_preview(
     let InvokeBody::Raw(data) = request.body() else {
         return Err("Expected project bytes".into());
     };
-    if data.len() > 12 * 1024 * 1024 {
+    if kind == "restore" {
+        if data.len() > 16 * 1024 * 1024 {
+            return Err("History source exceeds 16 MiB.".into());
+        }
+    } else if data.len() > 12 * 1024 * 1024 {
         return Err("Choose a project JSON up to 12 MiB.".into());
     }
     let data = data.clone();
@@ -57,9 +62,14 @@ fn main() {
     tauri::Builder::default()
         .manage(Arc::new(Mutex::new(Backend::default())))
         .manage(export::Exports::default())
+        .manage(projects::Projects::default())
         .invoke_handler(tauri::generate_handler![
             system_status,
             stitch_preview,
+            projects::open_project,
+            projects::write_project,
+            projects::release_project,
+            projects::recovery_files,
             export::prepare_dst,
             export::discard_dst,
             export::save_dst

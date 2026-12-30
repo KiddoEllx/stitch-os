@@ -229,16 +229,32 @@ def _sections(
             if len(result) >= MAX_POINTS:
                 raise LimitError("Too many correspondence stations")
             end = left.closed and along == left.length
-            result.append(
-                Section(
-                    left.point_at(along),
-                    result[0].right
-                    if end
-                    else right.point_at(r % right.length if left.closed else r),
-                    along,
-                    right.length if end else r - phase,
-                )
+            section = Section(
+                left.point_at(along),
+                result[0].right
+                if end
+                else right.point_at(r % right.length if left.closed else r),
+                along,
+                right.length if end else r - phase,
             )
+            # Centerline vertices use coordinate-wise join tolerance. Preserve authored knots.
+            previous = result[-1]
+            if section.midpoint.coincides(previous.midpoint):
+                if (
+                    max(along - previous.left_mm, section.right_mm - previous.right_mm)
+                    > 4 * JOIN_TOLERANCE_MM
+                ):
+                    raise Failure(
+                        "NON_MONOTONIC_CORRESPONDENCE", "Folded centerline. Adjust the guides"
+                    )
+                if t != 1:
+                    continue
+                if previous.left_mm == x:
+                    raise Failure(
+                        "NON_MONOTONIC_CORRESPONDENCE", "Separate the guide endpoints"
+                    )
+                result.pop()
+            result.append(section)
     return result
 
 

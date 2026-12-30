@@ -1,4 +1,4 @@
-# Stitch Viewer · Phase 01 Step 1.8
+# Stitch Viewer
 
 The Windows desktop viewer plays finalized schema 1 instructions in two dimensions. The canvas shows the planned needle path. It cannot verify anchoring, physical trims, actual floats, tension or fabric coverage.
 
@@ -14,7 +14,7 @@ node .\scripts\desktop.mjs
 1. Wait for the dashboard. Click **Open Stitch Viewer**. The default example opens paused at the end, fitted to the window. The back arrow returns to the dashboard, where **Retry connection** can restart a failed backend.
 2. **Zellige star** is an original eight-point design assembled from editable objects in one ordered layer. G1 uses gold Running outlines, T2 uses teal Satin bands and I3 uses horizontal ivory Tatami with a star opening. Click a thread to dim the others. Click it again to clear. The palette uses IDs even when RGB values match.
 3. Choose **Example · Protected central hole**. Enable **Events**, use the wheel over the lower edge of the opening and drag to pan. Enter **20** in Command. Press the single right arrow three times. At 21 the pink cut stays at x=12. At 22 the needle moves to x=8. **Travel** reveals a dashed violet line. Hide it to inspect the empty gap. At 23 the new sewn line goes from x=8 to x=4. Step back, resize and toggle Travel to check again. The four crossing jumps occur at 22, 29, 36 and 43.
-4. **Open Project JSON** reads a selected native project once. A failed or canceled load keeps the preceding valid design. An error identifies the design still shown. No file is saved or modified. Close the window to release the child process.
+4. **Open Project** (Ctrl+O) reads an editable project or a schema 1 review file. A failed or canceled load keeps the preceding valid design and history. See [editable projects and recovery](#editable-projects-and-recovery).
 
 Step 1.9 adds [Export DST](DST_EXPORT.md) for the complete plan. The preview worker returns the original bytes with its index. Opening export pauses playback without changing its cursor, filters or camera.
 
@@ -34,17 +34,159 @@ In the [Step 2.1 controls](DESIGN_SYSTEM.md), **Active** follows the current thr
 | Travel, Points, Events | Dash jumps, mark STITCH targets, show cuts (cross), stops (square) and thread changes (circle) |
 | Grid, sun / moon, right panel | Adaptive mm grid, work surface contrast and inspector visibility |
 
-Keyboard shortcuts leave input fields and menus alone. Space on a focused button operates that button. Use Tab to reach controls. In a narrow window the canvas tools use icons with labels on hover. The inspector scrolls and starts collapsed below 850 CSS pixels.
+## Keyboard shortcuts
+
+Open **Keyboard Shortcuts** (keyboard icon on narrow windows) or press **F1** on the dashboard or in the viewer. Search by group, action, key or context, for example `Ctrl+Shift+E` or `rung`. Escape or Close returns focus to the previous control. Toolbar hints and the reference use the same bindings.
+
+- Click or Tab to the canvas for single letters. **F** fits the design. In **Both** or **Design outlines**, **V** activates Select, **N** edits unlocked Running paths and **P** activates Pen on an unlocked drawing layer. Locked or read-only artwork stays protected.
+- With an editable selection and playback stopped, arrows nudge 0.1 mm, or 1 mm with Shift. Holding repeats as regeneration finishes. Without a selection, Left/Right step through playback as above. The inspector divider and tabs have their own arrow controls.
+- During drawing, **Enter** finishes an open Pen path, finishes manual stitches, advances Satin rails or applies changes. **Backspace** removes the last point during placement. **Delete** removes the selected node, point or rung. Hold **Alt** to bypass snapping. Escape cancels one interaction at a time, so closing a panel leaves a drawing draft intact.
+- **Ctrl+O**, **Ctrl+S** and **Ctrl+Shift+S** use the existing project dialogs and guards. **Ctrl+Z** undoes, **Ctrl+Y** or **Ctrl+Shift+Z** redoes. **Ctrl+Shift+E** opens DST preflight. Review the settings and confirm the native Save As separately.
+- Inputs retain text editing, numeric arrows and undo. Space and Enter activate focused buttons. Tab moves between controls. Dialogs take priority. The app uses the displayed letter, so Ctrl+Z follows Z on AZERTY and QWERTY. AltGr, dead keys and input composition do not start commands. Use the toolbar if the operating system intercepts a key.
+
+## Workspace layout
+
+Step 2.2 keeps the design name and file actions above the canvas and playback below it. Use **Inspector** at the upper right to collapse or reopen the panel. Drag its left edge or focus the divider and use Left to widen and Right to narrow by 16 CSS pixels. Home and End select the minimum and maximum widths. Enter or **Reset inspector width** returns to the 288 px default.
+
+The panel accepts 248–448 px, limited by available space. Below 850 px it closes automatically. You can reopen it there without changing the saved desktop visibility. The wider layout returns when space allows. Fit follows the canvas size. After zooming or panning, resizing preserves the scale and center in millimeters, so the percentage relative to Fit can change.
+
+## Interactive design canvas
+
+The view selector sits above the canvas. Examples and imports open in **Stitches**. New blank designs open in **Both**.
+
+| View | Display and playback |
+| --- | --- |
+| Stitches | The applied plan prefix, needle and enabled stitch overlays. Fit uses the full movement span so playback does not move the camera. |
+| Design outlines | Complete visible source paths in thread colors. Playback pauses at the current command. The inspector retains the needle coordinates. |
+| Both | Dashed source outlines over the applied stitches. Fit uses the union of the two spans. Travel still controls jumps only. |
+
+Leaving Design outlines keeps playback paused. Press Play to resume. Highlights, overlay choices and manual camera settings survive mode changes. A fitted view follows the new bounds. Fit includes Bézier control points, which can leave extra space around curves. Export reviews the full plan in every mode.
+
+**Cursor** shows pointer coordinates in millimeters with Y increasing upward. It clears outside the canvas. Use **Pan** to drag or use the wheel to zoom around the pointer. For a closer view, choose **Zoom area** and drag a rectangle, or hold Shift while panning. Release to center the region. Both sides must reach 8 CSS pixels. Escape or lost capture discards the rectangle and restores the prior tool.
 
 Cursor **k** counts applied commands. At zero the needle is at the initial position with the initial thread selected and detached. Every STITCH adds a line from the preceding position and attaches the thread. JUMP changes position without sewing or changing attachment. An attached jump is shown in orange as a possible float. A detached jump is violet. TRIM detaches in place. COLOR_CHANGE selects the referenced thread detached. STOP consumes one command and pauses automatic playback. END contributes no movement. Movement count includes STITCH and JUMP. Tie stitches count toward STITCH.
 
 The inspector reports movement spans, including the initial position. For example, the 20 × 10 mm rectangle has a 20 × 9 mm movement span because the outer rows are inset 0.5 mm. Coordinates are absolute millimeters with X right and Y up. Displayed measurements round to three decimals. Zoom is relative to Fit. The grid and scale express model units without claiming physical monitor calibration.
 
+## Selection and transforms
+
+Open a built-in example or finish a new path and choose **Design outlines** or **Both**, then **Select**. **Stitches** remains view-only. Imported schema 1 plans lack the settings required for regeneration. You can inspect their source and export their original valid plans.
+
+- Click a contour or a Tatami fill to select the topmost eligible object. Holes let clicks reach objects underneath. Running paths and Satin rails respond along their strokes. The tolerance is five CSS pixels at any zoom. Hidden or locked objects and layers are excluded.
+- Shift-click toggles membership. Drag from empty space to enclose whole objects. Click empty space to clear. Drag selected geometry to move the group. Arrows move it by 0.1 mm or 1 mm with Shift while focus is outside inputs and the inspector divider.
+- Drag a square to resize from the opposite anchor. Shift keeps proportions. Drag the circle to rotate around the selection center. **Flip horizontal** mirrors left to right and **Flip vertical** mirrors top to bottom.
+- In **Inspector**, center X and Y are the midpoint of the axis-aligned source bounds in millimeters, including actual curve extrema. Apply sets the dimensions about that center, rotates by the entered angle in degrees and places the center at the requested coordinates. Positive angles turn counterclockwise. A zero extent is disabled. For **Running line**, set Width to 40 mm and apply. With 2.5 mm pitch and ties off, the count changes from 8 to 16 stitches.
+
+During a drag, playback pauses, stitches disappear and export is blocked. Escape or capture loss cancels the drag. Release or confirm to regenerate and resequence once. Escape during rebuilding discards the result. A successful edit advances the revision once and shows the full plan paused. Failure keeps the last valid design and plan and reports the reason.
+
+**Unsaved** marks edits awaiting an explicit project save. Opening another design or returning to the dashboard asks before discarding them. Export DST saves machine instructions only.
+
+## Pen and Edit Nodes
+
+Choose **New blank design** in the header for a visible, unlocked layer with turquoise A and gold B. The canvas starts without stitches. Playback and export become available after the first valid path. To append to an editable design, choose **Design outlines** or **Both** and click **Pen** or press **P**. New objects go at the end of the active drawing layer.
+
+1. Choose a palette thread and a positive **Stitch length** in millimeters. The default is 2.5 mm. The Pen thread is independent of playback and highlighting.
+2. Click for a corner or drag for a smooth anchor. The dashed preview follows the pointer. Backspace removes the last draft anchor. Escape cancels the draft.
+3. Press Enter or choose **Finish open** to end an open path. For a closed outline, click the ring at the first anchor. A curved petal can use two anchors. A straight closed outline needs at least three non-collinear anchors. An invalid draft remains available for correction.
+4. Choose **Edit Nodes**. Click a Running or Triple Running path. Drag an anchor to move its handles too. **Smooth** aligns opposing handles, while **Corner** lets you move them independently. Drag a handle to adjust curvature. Double-click a segment to insert an anchor at its nearest interior point. Delete removes a selected anchor if the remaining path is valid.
+
+Node and handle targets use a seven CSS pixel radius. Wheel zoom uses the same camera as the stitch canvas. The editor keeps source lines and cubic curves, converting quadratics exactly when edited. Insertion subdivides the source curve with De Casteljau interpolation. Closed Running paths remain outlines. A completed change regenerates stitches once, so the sampled stitch positions can change even when an inserted node preserves the curve.
+
+## Geometric shape tools
+
+In **Design outlines** or **Both**, choose **Shapes** on a blank design or editable example. Set the Running thread and stitch length as for Pen. Drag on the canvas to see live dimensions, or open **Inspector**, enter exact millimeter values and choose **Create shape**. Negative coordinates are valid. Positive Y points up.
+
+| Tool | Drag | Inspector |
+| --- | --- | --- |
+| Line | Start to end. Hold Shift for 45° increments. | Start and end X and Y. Horizontal and vertical lines are valid. |
+| Rectangle, Rounded rectangle | Opposite corners in either direction. Hold Shift for a square. | Minimum X and Y, width and height. The corner radius is capped at half the shorter side. Zero gives square corners. |
+| Ellipse, Circle | Opposite corners of the bounding box. Shift makes an ellipse circular. | Minimum X and Y, then width and height or circle diameter. |
+| Polygon, Star | Center to the first outer vertex. | Center, outer radius and first tip angle counterclockwise from positive X. Use 3–64 sides or tips. Set the star's inner radius as a fraction strictly between 0 and 1, or choose **Moroccan · 8 tips**. |
+
+Release to create one Running path. Only lines stay open. Escape or lost pointer capture cancels the drag. The previous plan and export remain available after cancellation or a failed rebuild. A successful rebuild selects the new object for transforms. Choose **Edit Nodes** to change the outline. Shape settings apply to creation only.
+
+## Layers and object manager
+
+Open **Layers** in the resizable inspector. For editable designs the first visible object at the top sews first. **Stitches** and saved projects without a regeneration profile are read-only. An imported hierarchy shows saved design order. Its stored machine plan remains authoritative.
+
+- Choose **New layer** or click a visible, unlocked layer name. The **Drawing** label identifies the destination for Pen and Shapes. Selecting objects leaves the drawing layer unchanged. Hiding, locking or deleting it falls back to the first eligible layer. If none qualifies, show or unlock a layer or create one.
+- Select an object on the canvas or by name. Shift-click to toggle additional objects. Drag the grip to the insertion line and release. Drop objects on a layer heading to append to that layer. Escape cancels. The **…** actions include **Move up**, **Move down** and a destination selector. Group moves keep original sewing order.
+- The same actions let you rename a row, duplicate it or delete it after confirming the count. Copies start in place with independent geometry and the same thread. Unlock protected children before moving, copying or deleting their layer. Deleting the last layer leaves a new empty drawing layer.
+- The eye controls design visibility. **Hidden objects do not sew and are excluded from DST.** Review exclusions in Export DST. Hiding all content clears the plan until you show or draw an object. A lock protects editing while visible stitches remain in the plan. Unlocking a parent restores the effect of each child's own lock.
+- Collapsing a layer, switching tabs, highlighting and canvas display options leave the design and export untouched. Changes are session-only.
+
+## Stitch properties
+
+In **Both** or **Design outlines**, select an object on the canvas or in **Layers**, then open **Properties**. The header shows the thread, type and available sewn count. Multi-selection shows compatible fields only. A **Mixed** value is preserved on each object until you change that field. Stitches view, imported projects without regeneration settings, hidden objects and locked objects or layers are read-only.
+
+- **Running** and **Triple Running** share stitch length in mm. Changing to Triple uses three traversals of each sampled span, forward, back and forward. Existing Triple paths retain their total repeat count when length changes. Geometry and constrained endpoints stay in place.
+- **Satin** requires an existing dual-rail column. Same-side spacing is twice the advance per pass. Pull compensation adds the entered amount on each side, so +0.2 mm adds 0.4 mm to the width. The maximum split piece must fit within the maximum stitch length. A column that exceeds the maximum with splitting off can fail generation.
+- **Tatami** uses row spacing in mm. Smaller values make denser rows. The first grid phase is half a spacing from the origin. Choose a positive length up to 4 mm and an angle from 0° up to, but excluding, 360°. None uses balanced lengths. Half, Third and Quarter use the stagger grid. Positive compensation expands outer boundaries and shrinks holes.
+- **Create Tatami copy** is available on one simple closed Running or Triple Running outline. The new fill uses the same thread, 1 mm rows, 4 mm balanced length, 0°, zero compensation and no underlay. The fill is selected and sews immediately before the retained outline. Both will sew unless hidden. Open paths and self-intersecting boundaries are ineligible.
+
+**Apply** submits one edit and shows the actual change in sewn movements. **Cancel** or Escape in the form discards the draft. Changing selection or leaving the panel also clears unapplied fields. Export is blocked during a draft or regeneration. A rejected edit restores the prior settings and plan. Changes are session-only. Underlay settings are preserved and have no editing controls.
+
+## Thread color manager
+
+Open **Threads** beside **Properties**. Use **Both** or **Design outlines** for editing. **Stitches** and legacy projects without regeneration settings allow inspection and export only. Search the project palette by name, ID, HEX, manufacturer or catalog number. Counts include hidden objects. If the review hierarchy is unavailable, usage is marked unavailable.
+
+- Choosing a swatch displays its actions. **Set active for Pen & Shapes** changes only the thread for future objects. **Assign to selection** changes all selected editable objects to this ID in one transaction. Playback highlighting remains in **Inspector**.
+- **New thread** accepts a name, color and optional manufacturer and catalog number. Use the picker, a six-digit `#RRGGBB` value or integer RGB channels from 0 to 255. **Duplicate** creates an independent entry with a fresh ID. Both actions preserve existing assignments and the drawing choice.
+- **Edit everywhere** previews the affected count and updates every reference, including hidden ones. A locked object or layer blocks this action. **New for editable uses** creates an edited copy for the visible, unlocked references only. **Delete unused** requires confirmation and is disabled for an active or referenced entry.
+- A form stays local until submission. Cancel, Escape in the form or leaving the panel discards the draft. Export waits for a canceled draft or a validated result. The session retains the previous valid plan on failure.
+- **Sewing order** shows the initial plan thread and every subsequent change, including repeated IDs. Search does not filter this sequence. Identical RGB values can still require changes. Save the ordered UTF-8 sheet with the DST to retain the actual thread identities and colors.
+
+## Manual digitizing tools
+
+In **Both** or **Design outlines**, choose **Digitize**. New objects use the active drawing layer and thread. To edit an object, select it on the canvas or in Layers first. Open Inspector for exact coordinates. Only visible, unlocked objects in editable sessions can be changed.
+
+- **Manual Stitch** starts at point 0. Each following click adds a numbered target. Watch the next segment length and movement count. Backspace removes the last point, Enter finishes and Escape abandons the draft. You can also type X and Y and press **Add point**. Select **Edit manual points** to drag targets, or choose a point by number for **Insert after**, **Move point** or **Delete point**. Use **Apply points** once. Overlapping numbers identify intentional returns. DST rounds to 0.1 mm and rejects stitches that disappear or exceed 12.1 mm along either axis.
+- **Satin Column** starts with rail A. Click for corners or drag for smooth Bézier anchors. Choose **Next rail**, draw B in the same direction and choose **Finish rails**. Drag from rail A to rail B to add a direction rung. Drag either endpoint to move it, or choose its number and delete it. These rungs control stitch correspondence and stay with the object. Ruler guides remain session references. Use **Edit rails** to move anchors or handles. Keep the rails separate and the rungs in matching order. Choose **Apply column** to validate and sew. Reopen with **Edit Satin**. New columns start at 0.5 mm same-side spacing, a 7 mm maximum, no split and zero compensation. Adjust in Properties.
+- **Tatami direction** draws a line on the selected area. Right is 0° and up is 90°. Release to apply the angle. The Properties angle field follows the drag. A numeric Apply uses the exact angle entered. Holes and stagger remain intact.
+- **Entry and exit** marks the actual first and last sewn positions. Reverse an open Running or Triple Running path, or choose a closed path anchor for its seam. For open Satin, reverse progress along both rails or swap the starting rail. Other types have fixed traversal here. The sequencer handles travel.
+
+In **Edit rails**, select an anchor in Inspector or on the canvas. **Divide segment** adds a point halfway through the following segment’s parameter range. **Smooth anchor** adds Bézier handles. Rungs project back onto their rails after edits.
+
+Pointer snapping follows Precision settings. Hold Alt to bypass it. Rung endpoints must still lie on their respective rails. Applying a draft creates one history step when the document changes. If validation rejects a column, correct the draft or cancel to return to the previous export.
+
+## Grid, rulers, guides and snapping
+
+**Rulers** reserves space above and to the left of the canvas. Measurements are in design millimeters. X increases to the right and Y increases upward. The ruler marks follow the shared camera and cursor. **Grid** on the left toggles the grid. **Precision** sets spacing in mm and tolerance in CSS pixels. Enter or leave a field to apply a valid value. Escape drops a numeric draft. The initial spacing is 5 mm. When zoomed out, only a multiple of that interval is drawn.
+
+Drag from the top ruler for a horizontal guide or from the left for a vertical one. Move it with its triangular handle. Escape cancels a drag. For exact placement, open **Precision**, choose Vertical X or Horizontal Y, enter a coordinate and click **Add guide**. Each row supports exact repositioning, visibility, locking and deletion. A locked guide can still attract snaps. Hide it to remove it from snapping. These guides stay with the open session through undo and redo and clear when a replacement succeeds. They never appear in stitches or exports.
+
+**Snap** starts off. In editable views choose any combination of grid, visible guides, anchors, centers and outline bounds. Grid snapping uses the configured spacing independently of the display toggle. The default tolerance is 6 CSS pixels. The diamond and readout identify the closest target and coordinates. Hold **Alt** to bypass snapping. Numeric creation and transform fields always use their entered values.
+
+Use snapping for Pen anchors, shape endpoints, node anchors, moving selections and resizing. A group moves together using its bounding box corners, side midpoints and center. Shift constraints continue to apply. Rotation, curve handles, pan, zoom and playback stay independent.
+
+## Undo, redo and history
+
+In **Design outlines** or **Both**, use **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z). Each button names the action it will reverse or repeat. Open **History** to see the current state marked with a dot and choose any retained earlier or later state. The panel lists the original state first while it is retained. Escape or a click outside closes the panel. Text fields keep their native shortcuts. Finish or cancel drafts and close export review before navigating.
+
+Each successful document transaction adds one entry, including a whole drag or a multi-object Apply. Selecting, highlighting, moving the camera and playing stitches leave the history unchanged. Navigation pauses playback and rebuilds the plan. A failed restore leaves the current design and history intact. Only a successful new edit after undo replaces later states. Blank or fully hidden states have no export until a plan is available again.
+
+The session keeps up to 51 states, subject to a 32 MiB total source budget. The oldest states expire first. Undo and redo compare the complete source against the last explicit save or the original opened state. A successful new design or replacement starts another session. Legacy imports without regeneration settings have no editable history.
+
+## Editable projects and recovery
+
+- **Open Project** (Ctrl+O) accepts `.stitchos` and legacy schema 1 `.json`. The latter supports inspection and DST export with its stored current finalized plan. The schema 1 Python import and export functions remain available. There is no automatic conversion.
+- **Save** (Ctrl+S) uses the current project path. The first save of an example, new design or recovered copy asks for a `.stitchos` filename. **Save As** (Ctrl+Shift+S) switches the destination on success. If the original changes or disappears, choose another filename or cancel. Finish or cancel local tool edits before saving.
+- **New**, opening a file or example, leaving the viewer and closing the window prompt for unsaved work. **Save** must succeed to continue. **Discard** abandons the changes when leaving or after a replacement passes validation. **Cancel** keeps the current session. Local drafts must be finished to include them. DST export has a separate destination and never clears **Unsaved**.
+- Committed dirty changes, including untitled designs, schedule a recovery copy after 1.2 seconds of inactivity or at most 6 seconds of continuing edits, plus queue and write time. An interruption before the write finishes can lose recent changes. Files are plain local JSON under `%LOCALAPPDATA%\app.stitchos.desktop\Recovery\<document UUID>.draft`. Each session has its own identity even when two designs share the same design ID.
+- On restart **Recover** opens an unsaved copy. **Later** leaves it for a later launch. **Discard** permanently removes that copy. Recovery remains available until explicitly discarded or safely saved. The newest drafts appear first. An unreadable recovery copy can be kept with **Later**.
+
+### File format
+
+Version 1 is UTF-8 JSON, up to 16 MiB. Required fields are `workspace_version` (integer 1), `source` (`profile: "workspace-v1"` and the full design), `options` (Running, Satin, Tatami and sequencing settings) and `stitch_plan` (a finalized schema 1 plan, or `null` for blank or fully hidden designs). Options must match the supported profile. Tatami resolves null phase to half the row spacing and selects distribution from stagger. Traversal lives in path and rail order, directed rungs and entry/exit coordinates. IDs, revisions, layers, ordered objects, locks, visibility, palette, geometry and parameters are retained. History, selection, ruler guides, display preferences and export choices stay outside the file.
+
+The codec checks fields, references, version and limits, regenerates the visible design and compares the complete plan. Unknown versions and missing settings fail closed. Both recovery and project writes use a flushed temporary file in the destination directory followed by atomic rename. Keep independent backups for disk or machine failure.
+
 ## Data and limits
 
-- [Python preview](../backend/app/preview.py) builds the two examples through the original generators and [Step 1.7](STITCH_SEQUENCE_ENGINE.md). The finalized plan, palette, revision, available half-open source ranges and diagnostics travel together. Ranges use zero-based command offsets, so the current command at k > 0 has offset k − 1.
+- [Python preview](../backend/app/preview.py) builds the three examples through the original generators and [Step 1.7](STITCH_SEQUENCE_ENGINE.md). The finalized plan, palette, revision, available half-open source ranges and diagnostics travel together. Ranges use zero-based command offsets, so the current command at k > 0 has offset k − 1.
+- The same response includes ordered, validated thread IDs and paths from visible layers and objects, including locked objects. Polygon exteriors, holes and each Satin rail have separate paths. Manual objects supply their own explicit positions. Hidden source objects do not change the finalized stitch plan. The worker builds [outline paths](../frontend/src/viewer/outlines.ts) once from this data. A preview without visible paths, with paths outside the coordinate range or with outlines that exceed the response budget remains usable in Stitches when the plan fits. No shape is reconstructed from commands.
 - Imports use the [project codec](EMBROIDERY_DATA_MODEL.md) and a command-state validation pass. The project must contain a nonempty finalized plan for the current design and revision with referenced threads and one final END. Zero-length movements, redundant thread changes and detached trims are rejected. Schema 1 omits generator results, transient settings, warnings and source ranges. Imports cannot reproduce a full source audit or identify tie stitches or protected spaces. They display the stored commands as supplied.
-- The picker checks size before reading. Tauri accepts raw bytes, allows only motif, hole and project, and calls the authenticated loopback POST `/api/v1/preview/{kind}`. Rust disables redirects and proxies. No user paths, tokens or file servers enter the webview. Python checks streamed size and command count before constructing command models. Loads are limited to 12 MiB UTF-8 JSON, 150,000 commands, 1,024 threads, coordinates within ±1 billion mm and a revision below 2⁵³. The response limit is 16 MiB with a 90 s request timeout.
+- Tauri uses bounded reads and calls the authenticated loopback POST `/api/v1/preview/{kind}`. Rust disables redirects and proxies. No user paths, tokens or file servers enter the webview. Schema 1 loads and edit requests are limited to 12 MiB UTF-8 JSON. Editable projects, history restore and preview responses allow up to 16 MiB. Other limits include 150,000 commands, 1,024 threads, coordinates within ±1 billion mm, a revision below 2⁵³ and a 90 s request timeout.
 - A web worker decodes the returned bytes and builds [indexed replay state](../frontend/src/viewer/replay.ts). Superseding a request discards late results and terminates its worker. An already dispatched backend request can finish. Python serializes preview builds. An open preview remains local during playback.
 - Prefix arrays retain coordinates, active thread, attachment, stitch and movement counts for every k. Positions are binary64. Indexed stitch locations support direct stepping. Binary search locates the next STOP and the active range. Animation frames integrate elapsed time with at most 100 ms catch-up. Slower machines can play below the selected rate.
 - [Canvas drawing](../frontend/src/viewer/draw.ts) uses equal scale and one Y inversion. Backing dimensions track the device pixel ratio. Batches break on every control and jump. Forward playback extends the painted prefix. Backward seek, layer changes or a changed camera redraw up to k. The needle is a separate marker. Dense crossings can obscure earlier paths. Inspect them by stepping backward and zooming.

@@ -31,14 +31,16 @@ def serialize_project(project: EmbroideryProject) -> str:
     )
 
 
+def parse_document(data: str | bytes) -> object:
+    if isinstance(data, bytes):
+        data = data.decode("utf-8")
+    return json.loads(data, object_pairs_hook=_unique_object, parse_constant=_invalid_number)
+
+
 def deserialize_project(
     data: str | bytes, *, maximum_commands: int | None = None
 ) -> EmbroideryProject:
-    if isinstance(data, bytes):
-        data = data.decode("utf-8")
-    document = json.loads(
-        data, object_pairs_hook=_unique_object, parse_constant=_invalid_number
-    )
+    document = parse_document(data)
     if maximum_commands is not None and isinstance(document, dict):
         plan = document.get("stitch_plan")
         commands = plan.get("commands") if isinstance(plan, dict) else None

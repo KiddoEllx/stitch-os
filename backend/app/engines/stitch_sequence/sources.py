@@ -7,7 +7,7 @@ from typing import NoReturn
 
 from app.domain.design import EmbroideryDesign, EmbroideryObject
 from app.domain.geometry import JOIN_TOLERANCE_MM, Point2D, PolygonGeometry
-from app.domain.parameters import StitchType
+from app.domain.parameters import ManualStitchParameters, StitchType
 from app.domain.plan import Stitch
 from app.engines.running_stitch import Diagnostic, RunningStitchResult, Severity, Status
 from app.engines.satin_stitch import SatinStitchResult
@@ -221,6 +221,26 @@ def normalize(
                 continue
             report.obj = obj.id
             report.source = None
+            if isinstance(obj.parameters, ManualStitchParameters):
+                if obj.id in by_id:
+                    report.fail(
+                        "SOURCE_MISMATCH", "Manual stitches already specify every target"
+                    )
+                points = obj.parameters.path.positions
+                if len(points) < 2:
+                    report.fail("INVALID_FRAGMENT", "Add a target after the initial position")
+                remaining -= len(points) - 1
+                if remaining < 0:
+                    report.fail(
+                        "SEQUENCE_LIMIT_EXCEEDED", "Source or total command limit exceeded"
+                    )
+                report.source = Source(obj.id, design.revision, obj.thread_id, 0)
+                manual = Fragment(
+                    report.source, points[0], tuple(Stitch(target=p) for p in points[1:])
+                )
+                _validate(manual, points[-1], report)
+                fragments.append(manual)
+                continue
             expected = _TYPES.get(obj.stitch_type)
             if expected is None:
                 report.fail("UNSUPPORTED_OBJECT", f"Unsupported visible type {obj.stitch_type}")

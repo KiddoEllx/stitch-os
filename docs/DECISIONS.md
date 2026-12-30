@@ -101,3 +101,63 @@ Replay the persisted plan through the native viewer and decode the saved bytes i
 ## 023 · Shared desktop controls and thread identity
 
 Use one [graphite theme](DESIGN_SYSTEM.md) in the existing Tailwind CSS entry point. Retain native form fields, dialog modality, keyboard handling and the Windows picker. Use cobalt for actions and selection, with text or shape cues for state. The active thread follows the command cursor. Highlighting is a separate toggle that can remain on a different thread. Keep surface colors in CSS and thread RGB in the plan. No dependency, permission, data model or encoder change is needed.
+
+## 024 · Inspector preferences
+
+Store only the requested width and desktop collapse flag in WebView local storage under `stitch-os.viewer.inspector`. Apply window limits when displaying the panel and keep temporary narrow visibility in memory. An automatic resize never writes preferences. Invalid storage falls back to defaults and failed writes leave the controls usable. The [workspace](STITCH_VISUALIZATION.md#workspace-layout) keeps the same canvas and replay index across layout changes. Project JSON and export snapshots remain unchanged.
+
+## 025 · Read-only source outlines
+
+Project visible source paths and thread references into the existing validated preview. The worker caches path data in millimeters. A pointer-transparent SVG layer can show the complete design while Canvas 2D incrementally paints the stitch prefix. Both share a camera in fractional CSS pixels. Only the Canvas backing dimensions round to whole device pixels. The stored schema, generation inputs and DST encoder remain independent of display mode.
+
+## 026 · Regenerate workspace examples as one revision
+
+Only the built-in designs carry a known generation and sequencing profile. Schema 1 imports retain their original plan for viewing and export because the format omits transient settings. Keep edits in memory and ask before replacing unsaved work. During a gesture, project a matrix over the committed source and suppress stitch display and export. On confirmation, regenerate all visible objects so every generator result carries the same revision. This costs a full rebuild for each accepted example edit and keeps the existing sequence validation intact. Keep the last valid snapshot until the new one passes review. The project codec, physical stitch settings and DST encoder remain unchanged.
+
+## 027 · Editable Running paths
+
+Extend the known workspace profile to blank designs with one unlocked layer, a turquoise palette entry and no stitch plan. Draw in millimeters. Each anchor owns its incoming and outgoing handles, including the first anchor at a closed seam. Keep handle linkage in the current editing session. Convert quadratic segments exactly to cubics on edit. Use De Casteljau subdivision to insert nodes and send explicit source segments to Python on confirmation. The Running engine retains control over sampling and stitch generation. Closed paths stay Running outlines. Schema 1 imports retain the limitations in decision 026.
+
+## 028 · Shape construction
+
+Treat shapes as a way to create editable paths. Store straight edges as lines and each quarter arc as a cubic with tangent handles scaled by `4/3 × tan(π/8)` along the corresponding radius. This approximates circular and elliptical arcs. Merge touching tangencies at the radius limit, including the closed seam. The Moroccan preset uses the outline of two equal squares rotated 45° apart. Once created, the object has ordinary nodes and no parametric constraints. The existing Running profile owns pitch, corner preservation and sequencing.
+
+## 029 · Layer order and visibility
+
+Use the design's layer and object tuples as the sewing order. Address moves by stable IDs and the next remaining sibling. Collect moving objects in design order before inserting them, independent of selection order. Generate fresh IDs for duplicates and revalidate all copied data. Parent visibility and locks combine with child flags without overwriting them. Keep drawing destination, row expansion, selection and drag markers local. A committed design edit rebuilds the visible plan at the new revision, including for name and lock changes. If nothing is visible, keep only the editable source. Blank designs offer turquoise A and gold B so multiple thread blocks can be drawn without palette editing.
+
+## 030 · Session stitch settings
+
+Keep sparse drafts in the inspector and validate the whole selection in Python. Convert Satin same-side spacing to the existing per-pass setting by dividing by two. Keep Satin per-side compensation and Tatami boundary offset separate in mixed selections. Existing Triple Running paths retain their odd repeat counts. Switching from Running starts at three traversals. The workspace retains its 4 mm Tatami maximum and half-row phase. Let the engine choose balanced distribution for unstaggered rows and the global grid for staggered rows. An explicit Tatami copy uses the solid reference defaults and the outline thread. It gets a fresh ID and sews immediately before its original. A failed edit or unchanged patch retains the last snapshot and export bytes.
+
+## 031 · Thread identity and protected uses
+
+Keep palette entries distinct by ID even when their RGB channels match. Track the drawing thread and viewer highlight independently by ID, so removing an earlier unused entry cannot change either choice. New entries and duplicates append to the palette without changing assignments. The existing thread model remains authoritative for validated RGB and optional supplier details.
+
+All references count toward usage and deletion protection. A shared edit includes hidden references and requires every use to be unlocked. When a lock prevents it, offer a new entry and move only the visible, unlocked uses to it in the same transaction. A selection assignment rejects the entire group if an ID is missing or protected. The initial plan thread and each COLOR_CHANGE define the displayed blocks and the ordered sheet. Classic DST only records change positions.
+
+## 032 · Session history
+
+Retain the complete workspace edit source for each successful transaction. Share equal JSON subtrees with the preceding state, including source geometry and unchanged generation settings. Exclude command arrays, replay indexes, export buffers and viewer controls. Limit the timeline to 51 states and a conservative 32 MiB of serialized UTF-8 sources counted before sharing. Drop the oldest states first when adding an edit. A baseline marker belongs only to the state created by opening a design. Eviction cannot make later edits clean.
+
+Regenerate a chosen source at its recorded revision. Each request has an independent operation token and belongs to one viewer session. Only a successful matching response can move the cursor. Only a successful edit can replace the future. This permits repeated revisions after branching without accepting stale work. History is local to the current open design and is never persisted.
+
+## 033 · Precision workspace
+
+Keep guides, grid and snap choices local to the document view. The canvas and both rulers share the measured camera. Device scale affects the backing bitmap only. Compare distances in millimeters using CSS pixel tolerance divided by camera scale. Resolve equal distances by guide, visible object, then grid, with stable IDs breaking ties within each group. Locked visible artwork remains a reference. Exclude every moving object from its own targets. Apply one correction to the translated group or intersect the constrained handle trajectory with eligible targets. Guide operations never enter document transactions.
+
+## 034 · Manual digitizing
+
+Use the existing MANUAL positions as one direct sequence fragment. Reject consecutive duplicates, retain returns and leave quantization and per-axis limits to DST preflight. Satin rungs are directed line segments belonging to the column. Project edits onto the opposite rails and validate correspondence with the Satin engine. The existing PASS setting of 0.25 mm represents 0.5 mm same-side spacing. New columns use a 7 mm maximum, zero compensation, no split and inactive underlay.
+
+Store traversal through authored path order, rail order and existing closed-path entry and exit fields. Keep seams on Running anchors. The markers follow validated source ranges, so they include the effect of Satin sampling. Direction dragging sends only the Tatami angle. All edits share the validated session history and export guards.
+
+## 035 · Editable project boundary and recovery
+
+Keep the schema 1 project codec intact. Its files do not specify how to regenerate. Use a separate `.stitchos` envelope for `workspace-v1` source, the profile's complete generator and sequencing options and a checked plan. Reject missing fields, unsupported profiles and options, and any disagreement with deterministic regeneration. This adds work on save and open, but catches stale instructions even at the same revision. Blank and hidden sources have a null plan.
+
+Rust owns user-selected destinations, the exact bytes last read or written, and UUID-based local recovery files. Compare the destination after flushing a sibling temporary file. Hold the existing file's lock through replacement and publish the new binding only after success. An exclusive sibling lock prevents another running desktop from claiming a live draft. Windows removes the lock on process termination. React keeps a saved source independent of timeline eviction. Queue immutable committed snapshots per session and drain outstanding writes before deleting a draft. Recovery grants no original destination. The dashboard offers each retained copy at launch.
+
+## 036 · Keyboard dispatch
+
+Keep shortcuts inside the active WebView. Match `KeyboardEvent.key` so letters follow the displayed layout. Check overlapping bindings across focus and selection contexts when loading the registry. Accept only one mounted owner per command. Resolve Escape through the active interaction stack, with native dialogs and local field edits taking precedence. Leave handled events to their existing owner. The Windows host defines no application menu accelerators or global hotkeys. Future menus must share the same dispatch path to avoid duplicate execution.

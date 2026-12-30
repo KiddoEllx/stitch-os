@@ -1,30 +1,69 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Replay } from "./replay";
+import { blankReplay, type Replay } from "./replay";
+import type { Edit } from "./selection";
 
-export type Input = "motif" | "hole" | File;
+export type NativeInput = { id: string; recover: boolean };
+export type Input = "blank" | "motif" | "hole" | "line" | File | NativeInput;
 export interface Loaded {
   replay: Replay;
   input: Input;
   snapshot: ArrayBuffer;
+  filename?: string;
 }
 
-export async function load(input: Input, signal: AbortSignal): Promise<Loaded> {
-  const kind = typeof input === "string" ? input : "project";
-  if (typeof input !== "string" && input.size > 12 * 1024 * 1024)
+export async function load(
+  input: Input,
+  signal: AbortSignal,
+  edit?: Edit,
+  restore?: Edit["source"],
+): Promise<Loaded | null> {
+  if (input === "blank" && !edit && !restore)
+    return { input, replay: blankReplay(), snapshot: new ArrayBuffer(0) };
+  const native = typeof input === "object" && !(input instanceof File);
+  const kind = restore
+    ? "restore"
+    : edit
+      ? "path" in edit
+        ? "path"
+        : "action" in edit
+          ? "layers"
+          : "properties" in edit
+            ? "properties"
+            : "thread_action" in edit
+              ? "threads"
+              : "transform"
+      : typeof input === "string"
+        ? input
+        : "project";
+  if (input instanceof File && input.size > 12 * 1024 * 1024)
     throw Error("Choose a project JSON up to 12 MiB.");
   if (!isTauri())
     throw Error("Use npm run dev to launch the Windows desktop app.");
   const bytes =
-    typeof input === "string"
-      ? new Uint8Array(1)
-      : new Uint8Array(await input.arrayBuffer());
+    edit || restore
+      ? new TextEncoder().encode(JSON.stringify(edit ?? restore))
+      : !(input instanceof File)
+        ? new Uint8Array(1)
+        : new Uint8Array(await input.arrayBuffer());
   signal.throwIfAborted();
   const start = performance.now();
-  const response = await invoke<ArrayBuffer>("stitch_preview", bytes, {
-    headers: { "x-preview-kind": kind },
-  });
+  let filename: string | undefined;
+  let response: ArrayBuffer;
+  if (native && !edit && !restore) {
+    const result = await invoke<ArrayBuffer>("open_project", input);
+    if (!result.byteLength) return null;
+    const end = new Uint8Array(result).indexOf(10);
+    if (end < 0) throw Error("Incomplete project response.");
+    filename = new TextDecoder().decode(result.slice(0, end)) || undefined;
+    response = result.slice(end + 1);
+  } else {
+    response = await invoke<ArrayBuffer>("stitch_preview", bytes, {
+      headers: { "x-preview-kind": kind },
+    });
+  }
   const roundTripMs = performance.now() - start;
   signal.throwIfAborted();
+  if (edit && !response.byteLength) return null;
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./preview.worker.ts", import.meta.url), {
       type: "module",
@@ -49,7 +88,12 @@ export async function load(input: Input, signal: AbortSignal): Promise<Loaded> {
             detail: { roundTripMs, indexMs: data.indexMs },
           });
         }
-        resolve({ replay: data.replay, input, snapshot: data.snapshot });
+        resolve({
+          replay: data.replay,
+          input,
+          snapshot: data.snapshot,
+          filename,
+        });
       }
     };
     worker.onerror = () => {

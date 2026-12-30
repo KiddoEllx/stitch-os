@@ -16,7 +16,23 @@ pub struct Session {
 
 impl Session {
     pub fn preview(&self, kind: &str, data: &[u8]) -> Result<Vec<u8>, String> {
-        if !matches!(kind, "motif" | "hole" | "project" | "dst" | "dst-strict") {
+        if !matches!(
+            kind,
+            "motif"
+                | "hole"
+                | "line"
+                | "transform"
+                | "path"
+                | "layers"
+                | "properties"
+                | "threads"
+                | "restore"
+                | "project"
+                | "workspace"
+                | "serialize"
+                | "dst"
+                | "dst-strict"
+        ) {
             return Err("Unknown preview request".into());
         }
         let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -239,8 +255,93 @@ mod tests {
         assert!(first.database_connected);
         let session = backend.session().unwrap();
         let bytes = session.preview("hole", &[]).unwrap();
+        let saved = session.preview("serialize", &bytes).unwrap();
+        assert_eq!(session.preview("workspace", &saved).unwrap(), bytes);
+        assert!(session.preview("workspace", b"{}").is_err());
         let view: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(view["plan"]["commands"].as_array().unwrap().len(), 64);
+        let edit = serde_json::json!({
+            "source": view["edit_source"],
+            "revision": view["revision"],
+            "object_ids": ["tatami"],
+            "matrix": [1,0,0,1,2,0]
+        });
+        let revised = session
+            .preview("transform", &serde_json::to_vec(&edit).unwrap())
+            .unwrap();
+        let after: serde_json::Value = serde_json::from_slice(&revised).unwrap();
+        assert_eq!(after["plan"]["source_revision"], 2);
+        assert_eq!(after["revision"], 2);
+        assert!(session.preview("transform", b"{}").is_err());
+        let append = serde_json::json!({
+            "source": after["edit_source"],
+            "revision": 2,
+            "target": {"layer_id":"pattern","thread_id":"A","stitch_length_mm":2.5},
+            "path": {"kind":"vector_path","closed":false,"segments":[
+                {"kind":"line","start":{"x":0,"y":0},"end":{"x":20,"y":0}}
+            ]}
+        });
+        let bytes = session
+            .preview("path", &serde_json::to_vec(&append).unwrap())
+            .unwrap();
+        let drawn: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(drawn["plan"]["source_revision"], 3);
+        assert_eq!(
+            drawn["edit_source"]["design"]["layers"][0]["objects"][1]["id"],
+            "path-1"
+        );
+        assert!(session.preview("path", b"{}").is_err());
+        let settings = serde_json::json!({
+            "source": drawn["edit_source"], "revision": 3,
+            "object_ids": ["path-1"], "properties": {"stitch_length_mm": 2}
+        });
+        let bytes = session
+            .preview("properties", &serde_json::to_vec(&settings).unwrap())
+            .unwrap();
+        let changed: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(changed["plan"]["source_revision"], 4);
+        assert_eq!(
+            changed["edit_source"]["design"]["layers"][0]["objects"][1]["parameters"]
+                ["stitch_length_mm"],
+            2.0
+        );
+        assert!(session.preview("properties", b"{}").is_err());
+        let duplicate = serde_json::json!({
+            "source": drawn["edit_source"], "revision": 3,
+            "active_id": "A", "thread_action": "duplicate", "thread_id": "A"
+        });
+        let bytes = session
+            .preview("threads", &serde_json::to_vec(&duplicate).unwrap())
+            .unwrap();
+        let palette: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(palette["revision"], 4);
+        assert_ne!(palette["palette"]["threads"][1]["id"], "A");
+        assert_eq!(
+            palette["palette"]["threads"][1]["color"],
+            palette["palette"]["threads"][0]["color"]
+        );
+        assert!(session.preview("threads", b"{}").is_err());
+        let restored = session
+            .preview(
+                "restore",
+                &serde_json::to_vec(&view["edit_source"]).unwrap(),
+            )
+            .unwrap();
+        let original: serde_json::Value = serde_json::from_slice(&restored).unwrap();
+        assert_eq!(original["plan"], view["plan"]);
+        assert_eq!(original["edit_source"], view["edit_source"]);
+        assert!(session.preview("restore", b"{}").is_err());
+        let hide = serde_json::json!({
+            "source": drawn["edit_source"], "revision": 3,
+            "action": "visibility", "layer_id": "pattern"
+        });
+        let hidden = session
+            .preview("layers", &serde_json::to_vec(&hide).unwrap())
+            .unwrap();
+        let empty: serde_json::Value = serde_json::from_slice(&hidden).unwrap();
+        assert_eq!(empty["design"]["revision"], 4);
+        assert!(empty.get("plan").is_none());
+        assert!(session.preview("layers", b"{}").is_err());
         assert!(session
             .preview("project", b"bad")
             .unwrap_err()

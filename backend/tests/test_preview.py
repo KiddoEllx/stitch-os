@@ -104,9 +104,75 @@ def test_transport(tmp_path: Path) -> None:
         response = client.post(url, json=data)
         assert "access-control-allow-origin" not in response.headers
         assert response.json()["plan"] == data["stitch_plan"]
+        assert "edit_source" not in response.json()
+        saved = response.json()["review_layers"][0]["objects"][0]
+        assert saved["id"] == "tatami" and "source_geometry" not in saved
+        shape = data["design"]["layers"][0]["objects"][0]["source_geometry"]
+        assert response.json()["outlines"] == [
+            {"thread_id": "A", "path": path} for path in (shape["exterior"], *shape["holes"])
+        ]
+        data["design"]["layers"][0]["visible"] = False
+        assert client.post(url, json=data).json()["outlines"] == []
+        shape["holes"][0]["closed"] = False
+        assert client.post(url, json=data).status_code == 422
         assert "provenance" not in response.json()
         assert client.post(url, content=b"[").status_code == 422
         assert client.post(url, content=b" " * (MAX_BYTES + 1)).status_code == 413
+
+
+def test_visible_source_order_and_rails() -> None:
+    data = project()
+    layer = data["design"]["layers"][0]
+    obj = layer["objects"][0]
+    layer["objects"].append(dict(obj, id="hidden", visible=False))
+    layer["objects"].append(dict(obj, id="locked", locked=True))
+    view = open_project(json.dumps(data).encode())
+    assert len(view.outlines) == 4
+    assert view.outlines[:2] == view.outlines[2:]
+    paths = fixtures()["mixed"]["view"]["outlines"]
+    assert [p["thread_id"] for p in paths] == ["A", "B", "B", "A"]
+    rails = satin().source_geometry
+    assert [p["path"] for p in paths[1:3]] == [
+        rail.model_dump(mode="json") for rail in (rails.left_rail, rails.right_rail)
+    ]
+
+
+def test_imported_curves_and_manual_positions_are_source_data() -> None:
+    data = project()
+    obj = data["design"]["layers"][0]["objects"][0]
+    a, b, c = ({"x": x, "y": y} for x, y in [(100, 2), (103, 1), (102, 4)])
+    curve = {
+        "kind": "vector_path",
+        "closed": False,
+        "segments": [
+            dict(kind="quadratic", start=a, control=b, end=c),
+            dict(kind="cubic", start=c, control1=b, control2=c, end=b),
+        ],
+    }
+    manual = {"positions": [b, a]}
+    data["design"]["layers"].append(
+        dict(
+            id="more",
+            name="More",
+            objects=[
+                dict(
+                    obj,
+                    id="curve",
+                    source_geometry=curve,
+                    parameters=run().parameters.model_dump(mode="json"),
+                ),
+                dict(
+                    obj,
+                    id="manual",
+                    source_geometry=None,
+                    parameters=dict(stitch_type="MANUAL", path=manual),
+                ),
+            ],
+        )
+    )
+    view = open_project(json.dumps(data).encode())
+    assert [p.path.model_dump(mode="json") for p in view.outlines[-2:]] == [curve, manual]
+    assert view.plan == example("hole").plan
 
 
 @pytest.mark.parametrize(

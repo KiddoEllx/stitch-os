@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
 import { Viewer } from "./viewer/Viewer";
+import { KeyboardShortcuts } from "./viewer/KeyboardShortcuts";
+import { ShortcutContext, useKeyboard, useCommands } from "./viewer/shortcuts";
+import { RecoveryOffer } from "./viewer/ProjectActions";
+import type { NativeInput } from "./viewer/load";
 import {
   AlertTriangle,
   CodeXml,
@@ -14,16 +18,45 @@ import { ThreadMotif } from "./components/ThreadMotif";
 import "./styles/dashboard.css";
 import { useRuntime } from "./stores/runtime";
 
+function DashboardKeys({ open }: { open: () => void }) {
+  useCommands({ open });
+  return <KeyboardShortcuts />;
+}
+
 export default function App() {
   const { snapshot, check } = useRuntime();
   const [viewer, setViewer] = useState(location.hash === "#viewer");
+  const keyboard = useKeyboard(!viewer);
+  const [initial, setInitial] = useState<NativeInput>();
+  function launch(input: NativeInput) {
+    setInitial(input);
+    location.hash = "#viewer";
+    setViewer(true);
+  }
   useEffect(() => {
     void check();
-    const navigate = () => setViewer(location.hash === "#viewer");
-    window.addEventListener("hashchange", navigate);
-    return () => window.removeEventListener("hashchange", navigate);
   }, [check]);
-  if (viewer) return <Viewer />;
+  useEffect(() => {
+    if (viewer) return;
+    const navigate = () => {
+      if (location.hash === "#viewer") setViewer(true);
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => {
+      window.removeEventListener("hashchange", navigate);
+    };
+  }, [viewer]);
+  if (viewer)
+    return (
+      <Viewer
+        initial={initial}
+        back={() => {
+          history.replaceState(null, "", location.pathname + location.search);
+          setInitial(undefined);
+          setViewer(false);
+        }}
+      />
+    );
   const status = snapshot.state === "available" ? snapshot.status : undefined;
   const pending = snapshot.state === "checking" || snapshot.state === "idle";
   const error =
@@ -35,6 +68,9 @@ export default function App() {
 
   return (
     <div className="dashboard">
+      {"__TAURI_INTERNALS__" in window && (
+        <RecoveryOffer recover={(id) => launch({ id, recover: true })} />
+      )}
       <header>
         <div className="shell flex items-center gap-3">
           <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
@@ -49,6 +85,11 @@ export default function App() {
           </svg>
           <span className="brand">STITCH OS</span>
           <span className="secondary">v{version}</span>
+          <ShortcutContext value={keyboard}>
+            <DashboardKeys
+              open={() => launch({ id: crypto.randomUUID(), recover: false })}
+            />
+          </ShortcutContext>
           <span className="ml-auto flex items-center gap-2 secondary capitalize">
             <CodeXml />
             {status?.environment ??
@@ -60,7 +101,9 @@ export default function App() {
         <section className="launch">
           <ThreadMotif />
           <h1>Stitch Viewer</h1>
-          <p>Inspect a stitch plan, review playback and export a DST file.</p>
+          <p>
+            Create or open an editable project, review playback and export DST.
+          </p>
           <a className="primary button" href="#viewer">
             Open Stitch Viewer <ArrowRight />
           </a>
@@ -125,7 +168,7 @@ export default function App() {
             </div>
             <div>
               <dt>Current step</dt>
-              <dd>2.1 · Design system</dd>
+              <dd>2.15 · Complete editor audit</dd>
             </div>
             <div>
               <dt>Runtime</dt>

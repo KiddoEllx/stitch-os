@@ -738,7 +738,34 @@
           }
         }
       ],
-      "diagnostics": []
+      "diagnostics": [],
+      "outlines": [
+        {
+          "thread_id": "A",
+          "path": {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": 0.0,
+                "y": 0.0
+              },
+              {
+                "x": 20.0,
+                "y": 0.0
+              },
+              {
+                "x": 20.0,
+                "y": 10.0
+              },
+              {
+                "x": 0.0,
+                "y": 10.0
+              }
+            ],
+            "closed": true
+          }
+        }
+      ]
     },
     "checkpoints": [
       [0.0, 0.5, "A", false, 0, 0],
@@ -1726,7 +1753,59 @@
           }
         }
       ],
-      "diagnostics": []
+      "diagnostics": [],
+      "outlines": [
+        {
+          "thread_id": "A",
+          "path": {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": 0.0,
+                "y": 0.0
+              },
+              {
+                "x": 20.0,
+                "y": 0.0
+              },
+              {
+                "x": 20.0,
+                "y": 10.0
+              },
+              {
+                "x": 0.0,
+                "y": 10.0
+              }
+            ],
+            "closed": true
+          }
+        },
+        {
+          "thread_id": "A",
+          "path": {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": 8.0,
+                "y": 3.0
+              },
+              {
+                "x": 12.0,
+                "y": 3.0
+              },
+              {
+                "x": 12.0,
+                "y": 7.0
+              },
+              {
+                "x": 8.0,
+                "y": 7.0
+              }
+            ],
+            "closed": true
+          }
+        }
+      ]
     },
     "checkpoints": [
       [0.0, 0.5, "A", false, 0, 0],
@@ -2443,7 +2522,91 @@
           }
         }
       ],
-      "diagnostics": []
+      "diagnostics": [],
+      "outlines": [
+        {
+          "thread_id": "A",
+          "path": {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": -2.0,
+                "y": 0.0
+              },
+              {
+                "x": 0.0,
+                "y": 0.0
+              }
+            ],
+            "closed": false
+          }
+        },
+        {
+          "thread_id": "B",
+          "path": {
+            "kind": "vector_path",
+            "segments": [
+              {
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "end": {
+                  "x": 2.0,
+                  "y": 0.0
+                },
+                "kind": "line"
+              }
+            ],
+            "closed": false
+          }
+        },
+        {
+          "thread_id": "B",
+          "path": {
+            "kind": "vector_path",
+            "segments": [
+              {
+                "start": {
+                  "x": 0.0,
+                  "y": 8.0
+                },
+                "end": {
+                  "x": 2.0,
+                  "y": 8.0
+                },
+                "kind": "line"
+              }
+            ],
+            "closed": false
+          }
+        },
+        {
+          "thread_id": "A",
+          "path": {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": 0.0,
+                "y": 0.0
+              },
+              {
+                "x": 20.0,
+                "y": 0.0
+              },
+              {
+                "x": 20.0,
+                "y": 1.0
+              },
+              {
+                "x": 0.0,
+                "y": 1.0
+              }
+            ],
+            "closed": true
+          }
+        }
+      ]
     },
     "checkpoints": [
       [-2.0, 0.0, "A", false, 0, 0],

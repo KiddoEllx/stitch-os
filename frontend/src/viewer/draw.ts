@@ -21,8 +21,12 @@ export function fit(b: Bounds, w: number, h: number): Camera {
     b.top === b.bottom ? Infinity : Math.max(1, h - 112) / (b.top - b.bottom);
   return { x, y, scale: Math.min(1e9, sx, sy) };
 }
+const screenX = (x: number, c: Camera, w: number) =>
+  w / 2 + (x - c.x) * c.scale;
+const screenY = (y: number, c: Camera, h: number) =>
+  h / 2 - (y - c.y) * c.scale;
 export function screen(p: Point, c: Camera, w: number, h: number): Point {
-  return { x: w / 2 + (p.x - c.x) * c.scale, y: h / 2 - (p.y - c.y) * c.scale };
+  return { x: screenX(p.x, c, w), y: screenY(p.y, c, h) };
 }
 export function world(p: Point, c: Camera, w: number, h: number): Point {
   return { x: c.x + (p.x - w / 2) / c.scale, y: c.y - (p.y - h / 2) / c.scale };
@@ -46,6 +50,27 @@ export function increment(scale: number) {
   return [1, 2, 5, 10].find((n) => n * power >= target)! * power;
 }
 
+export function zoomArea(
+  start: Point,
+  end: Point,
+  c: Camera,
+  w: number,
+  h: number,
+  base: number,
+) {
+  const dx = Math.abs(start.x - end.x),
+    dy = Math.abs(start.y - end.y);
+  if (dx < 8 || dy < 8) return null;
+  const center = world(
+    { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 },
+    c,
+    w,
+    h,
+  );
+  const scale = Math.min(base * 256, c.scale * Math.min(w / dx, h / dy));
+  return { ...center, scale };
+}
+
 export function draw(
   ctx: CanvasRenderingContext2D,
   r: Replay,
@@ -56,8 +81,8 @@ export function draw(
   h: number,
   layers: Layers,
 ) {
-  const sx = (i: number) => w / 2 + (r.x[i]! - c.x) * c.scale;
-  const sy = (i: number) => h / 2 - (r.y[i]! - c.y) * c.scale;
+  const sx = (i: number) => screenX(r.x[i]!, c, w);
+  const sy = (i: number) => screenY(r.y[i]!, c, h);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   // Only batch uninterrupted runs. Every control ends the current path.

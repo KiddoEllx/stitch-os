@@ -4,12 +4,17 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 
-const [dir, port, pid] = process.argv.slice(2);
+const [dir, port, pid, stage] = process.argv.slice(2);
+const standalone = import.meta.url === pathToFileURL(process.argv[1]).href;
 const evidence = [];
 function record(id, expected, actual, extra = {}) {
   evidence.push({ id, expected, actual, ...extra });
-  writeFileSync(join(dir, "viewer.json"), JSON.stringify(evidence, null, 2));
+  writeFileSync(
+    join(dir, standalone ? "" : stage, "viewer.json"),
+    JSON.stringify(evidence, null, 2),
+  );
   assert.deepEqual(actual, expected, id);
 }
 async function until(check, desc, timeout = 90000) {
@@ -205,7 +210,7 @@ async function canvas(
   highlight = null,
 ) {
   const [w, h, actual] = await evaluate(
-    "(()=>{const c=document.querySelector('canvas');return [c.clientWidth,c.clientHeight,probe.lines]})()",
+    "(()=>{const c=document.querySelector('canvas').getBoundingClientRect();return [c.width,c.height,probe.lines]})()",
   );
   const expected = linesFor(project, states, k, travel, zoom, highlight, w, h);
   record(key, expected.length, actual.length, {
@@ -358,11 +363,14 @@ async function viewport(width, height, deviceScaleFactor) {
 // Measure the actual WebView, including fractional backing sizes and scrollable regions.
 function inspectLayout() {
   const canvas = document.querySelector("canvas");
+  const rect = canvas?.getBoundingClientRect();
   const errors = [];
+  if (canvas && document.documentElement.scrollHeight > innerHeight)
+    errors.push("viewer page scroll");
   if (
     canvas &&
-    (canvas.width !== Math.round(canvas.clientWidth * devicePixelRatio) ||
-      canvas.height !== Math.round(canvas.clientHeight * devicePixelRatio))
+    (canvas.width !== Math.round(rect.width * devicePixelRatio) ||
+      canvas.height !== Math.round(rect.height * devicePixelRatio))
   )
     errors.push("backing size");
   for (const el of document.querySelectorAll(
@@ -409,6 +417,41 @@ function inspectLayout() {
 async function checkLayout(name) {
   await screenshot(name);
   record(name, [], await evaluate("(" + inspectLayout.toString() + ")()"));
+}
+
+// Compare actual line positions relative to the viewport center, independent of Fit.
+function centeredPreview() {
+  const c = document.querySelector("canvas");
+  const { width, height } = c.getBoundingClientRect();
+  return [
+    c === probe.canvas,
+    probe.loads,
+    probe.draw().detail.k,
+    probe.lines.map(([x, y, u, v]) =>
+      [x - width / 2, y - height / 2, u - width / 2, v - height / 2].map((n) =>
+        Math.round(n * 1000),
+      ),
+    ),
+  ];
+}
+
+async function checkWorkspace() {
+  await evaluate("void (probe.canvas = document.querySelector('canvas'))");
+  const preview = () => evaluate("(" + centeredPreview.toString() + ")()");
+  const before = await preview();
+  await viewport(640, 600, 1);
+  record(
+    "narrow-collapse",
+    false,
+    await evaluate("!!document.querySelector('aside')"),
+  );
+  record("zoom-after-collapse", before, await preview());
+  await button("Inspector");
+  await checkLayout("gap-narrow");
+  record("zoom-after-reopen", before, await preview());
+  await viewport(1280, 720, 1);
+  record("zoom-after-restore", before, await preview());
+  await evaluate("delete probe.canvas");
 }
 
 function measuredColors() {
@@ -580,7 +623,7 @@ async function exercise(key) {
           "hole-" + k,
           [
             project.stitch_plan.commands[k - 1].kind,
-            "X " + truth[k][0] + " Y " + truth[k][1] + " mm",
+            "Needle X " + truth[k][0] + " Y " + truth[k][1] + " mm",
             truth[k][4] + " / 46",
           ],
           vals,
@@ -619,6 +662,7 @@ async function exercise(key) {
         1.4,
         project.design.palette.threads[0].id,
       );
+      await checkWorkspace();
     }
   } else {
     const seeks = [];
@@ -670,90 +714,129 @@ async function exercise(key) {
   );
 }
 
-try {
-  const nativeDisplay = await evaluate(
-    "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio})",
-  );
-  await call("Emulation.setDeviceMetricsOverride", {
-    width: 1280,
-    height: 720,
-    deviceScaleFactor: 1,
-    mobile: false,
-  });
-  await waitFor('document.body.innerText.split("Connected").length===3');
-  record(
-    "dashboard",
-    2,
-    await evaluate('document.body.innerText.split("Connected").length-1'),
-    { agent: await evaluate("navigator.userAgent"), nativeDisplay },
-  );
-  await screenshot("dashboard");
-  await evaluate("(" + observe.toString() + ")()");
-  await click('a[href="#viewer"]');
-  await waitFor("probe.loads===1 && !!document.querySelector('canvas')?.width");
-  await button("Play");
-  await waitFor(
-    "Number(document.querySelector('input[type=number]').value)>0 && !!document.querySelector('[aria-label=Pause]')",
-  );
-  await button("Pause");
-  for (const key of [
-    "solid",
-    "hole",
-    "star",
-    "mixed",
-    "holes",
-    "1k",
-    "10k",
-    "100k",
-  ])
-    await exercise(key);
-  await stalePreflight();
-  await designReview();
-  await load("legacy");
-  await click("header .export");
-  const stop = await waitFor(
-    "document.querySelector('dialog [role=alert]')?.innerText",
-  );
-  record("legacy-stop", true, stop.includes("Command 6 STOP"), {
-    message: stop,
-  });
-  await button("Close export");
-  await button("Play");
-  await waitFor(
-    "document.querySelector('strong').innerText==='STOP' && !!document.querySelector('[aria-label=Play]')",
-  );
-  record(
-    "legacy-pause",
-    "6",
-    await evaluate("document.querySelector('input[type=number]').value"),
-  );
-  await button("Play");
-  await waitFor("document.querySelector('strong').innerText==='END'");
-  const stale = JSON.parse(readFileSync(join(dir, "hole.json")));
-  stale.design.revision++;
-  writeFileSync(join(dir, "invalid.json"), JSON.stringify(stale), {
-    flag: "wx",
-  });
-  await open("invalid.json");
-  const message = await waitFor(
-    "document.querySelector('[role=alert]')?.innerText",
-  );
-  record(
-    "stale",
-    true,
-    message.includes("stale") && message.includes("Still showing Sample."),
-    { message },
-  );
-  await button("Back to dashboard");
-  await waitFor('document.body.innerText.split("Connected").length===3');
-  for (const [w, h, dpr] of [
-    [640, 600, 1],
-    [1366, 768, 1.25],
-    [1920, 1080, 1.5],
-  ]) {
-    await viewport(w, h, dpr);
-    await checkLayout("dashboard-" + w);
+// Reuse the same native observer, reference canvas checks and dialog driver in Phase 02.
+export {
+  dir,
+  pid,
+  stage,
+  socket,
+  record,
+  until,
+  call,
+  evaluate,
+  waitFor,
+  click,
+  button,
+  screenshot,
+  observe,
+  canvas,
+  seek,
+  save,
+  viewport,
+};
+
+if (standalone) await runPhaseOne();
+
+async function runPhaseOne() {
+  try {
+    const nativeDisplay = await evaluate(
+      "({width:innerWidth,height:innerHeight,dpr:devicePixelRatio})",
+    );
+    await call("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 720,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await waitFor('document.body.innerText.split("Connected").length===3');
+    record(
+      "dashboard",
+      2,
+      await evaluate('document.body.innerText.split("Connected").length-1'),
+      { agent: await evaluate("navigator.userAgent"), nativeDisplay },
+    );
+    await screenshot("dashboard");
+    await evaluate("(" + observe.toString() + ")()");
+    // Give the smoke test its default layout even if the operator hid the panel.
+    const key = "stitch-os.viewer.inspector";
+    const saved = await evaluate("localStorage.getItem('" + key + "')");
+    try {
+      await evaluate("localStorage.removeItem('" + key + "')");
+      await click('a[href="#viewer"]');
+      await waitFor("!!document.querySelector('.viewer')");
+    } finally {
+      if (saved !== null)
+        await evaluate(
+          "localStorage.setItem('" + key + "'," + JSON.stringify(saved) + ")",
+        );
+    }
+    await waitFor(
+      "probe.loads===1 && !!document.querySelector('canvas')?.width",
+    );
+    await button("Play");
+    await waitFor(
+      "Number(document.querySelector('input[type=number]').value)>0 && !!document.querySelector('[aria-label=Pause]')",
+    );
+    await button("Pause");
+    for (const key of [
+      "solid",
+      "hole",
+      "star",
+      "mixed",
+      "holes",
+      "1k",
+      "10k",
+      "100k",
+    ])
+      await exercise(key);
+    await stalePreflight();
+    await designReview();
+    await load("legacy");
+    await click("header .export");
+    const stop = await waitFor(
+      "document.querySelector('dialog [role=alert]')?.innerText",
+    );
+    record("legacy-stop", true, stop.includes("Command 6 STOP"), {
+      message: stop,
+    });
+    await button("Close export");
+    await button("Play");
+    await waitFor(
+      "document.querySelector('strong').innerText==='STOP' && !!document.querySelector('[aria-label=Play]')",
+    );
+    record(
+      "legacy-pause",
+      "6",
+      await evaluate("document.querySelector('input[type=number]').value"),
+    );
+    await button("Play");
+    await waitFor("document.querySelector('strong').innerText==='END'");
+    const stale = JSON.parse(readFileSync(join(dir, "hole.json")));
+    stale.design.revision++;
+    writeFileSync(join(dir, "invalid.json"), JSON.stringify(stale), {
+      flag: "wx",
+    });
+    await open("invalid.json");
+    const message = await waitFor(
+      "document.querySelector('[role=alert]')?.innerText",
+    );
+    record(
+      "stale",
+      true,
+      message.includes("stale") && message.includes("Still showing Sample."),
+      { message },
+    );
+    await button("Back to dashboard");
+    await waitFor('document.body.innerText.split("Connected").length===3');
+    for (const [w, h, dpr] of [
+      [640, 600, 1],
+      [1366, 768, 1.25],
+      [1920, 1080, 1.5],
+    ]) {
+      await viewport(w, h, dpr);
+      await checkLayout("dashboard-" + w);
+    }
+  } finally {
+    socket.close();
   }
-} finally {
-  socket.close();
 }

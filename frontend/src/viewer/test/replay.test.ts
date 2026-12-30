@@ -8,11 +8,78 @@ import {
   type Preview,
   type Replay,
 } from "../replay";
-import { draw, screen, world, fit, zoom, increment } from "../draw";
+import { draw, screen, world, fit, zoom, zoomArea, increment } from "../draw";
+import { indexOutlines, visibleBounds } from "../outlines";
 import plans from "./plans.json";
 
 const hole = indexPlan(plans.hole.view as Preview);
 const mixed = indexPlan(plans.mixed.view as Preview);
+it("keeps independent source paths, curves, manual positions and color IDs in order", () => {
+  const a = { x: 0, y: 0 },
+    b = { x: 4, y: 3 },
+    c = { x: 2, y: 1 };
+  const ids = new Map([
+    ["A", 0],
+    ["B", 1],
+  ]);
+  const result = indexOutlines(
+    [
+      {
+        thread_id: "B",
+        path: {
+          kind: "vector_path",
+          closed: true,
+          segments: [
+            { kind: "line", start: a, end: b },
+            { kind: "quadratic", start: b, control: a, end: c },
+            { kind: "cubic", start: c, control1: b, control2: c, end: a },
+          ],
+        },
+      },
+      { thread_id: "A", path: { positions: [c, a] } },
+    ],
+    ids,
+  );
+  expect(result?.paths).toEqual([
+    { thread: 1, d: "M0 0L4 3Q0 0 2 1C4 3 2 1 0 0Z" },
+    { thread: 0, d: "M2 1L0 0" },
+  ]);
+  expect(mixed.design?.paths.map((p) => p.thread)).toEqual([0, 1, 1, 0]);
+  expect(hole.design?.paths).toHaveLength(2);
+  expect(hole.design?.paths.every((p) => p.d.endsWith("Z"))).toBe(true);
+  expect(indexOutlines([], ids)).toBeNull();
+  expect(() =>
+    indexOutlines([{ thread_id: "C", path: { positions: [a] } }], ids),
+  ).toThrow();
+  expect(() =>
+    indexOutlines(
+      [{ thread_id: "A", path: { positions: [{ x: Infinity, y: 2 }] } }],
+      ids,
+    ),
+  ).toThrow();
+});
+
+it("fits each layer or their union and round trips off-center rectangle zoom", () => {
+  const plan = { left: -4, right: 8, bottom: -2, top: 5 };
+  const design = { left: 1, right: 10, bottom: -6, top: 4 };
+  expect(visibleBounds(plan, design, "Design outlines")).toBe(design);
+  expect(visibleBounds(plan, design, "Stitches")).toBe(plan);
+  expect(visibleBounds(plan, design, "Both")).toEqual({
+    left: -4,
+    right: 10,
+    bottom: -6,
+    top: 5,
+  });
+  const cam = { x: 12, y: 4, scale: 10 };
+  const a = { x: 100, y: 60 },
+    b = { x: 300, y: 160 };
+  expect(zoomArea(a, { x: 107, y: 200 }, cam, 800, 400, 10)).toBeNull();
+  const next = zoomArea(b, a, cam, 800, 400, 10)!;
+  expect(next).toEqual({ x: -8, y: 13, scale: 40 });
+  for (const p of [a, b, { x: -23.5, y: 10.625 }]) {
+    expect(world(screen(p, next, 801, 599), next, 801, 599)).toEqual(p);
+  }
+});
 for (const [name, fixture] of Object.entries(plans)) {
   it("matches Python at every cursor for " + name, () => {
     const r = indexPlan(fixture.view as Preview);

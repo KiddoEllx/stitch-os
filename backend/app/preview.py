@@ -1,4 +1,4 @@
-"""Read-only examples and state validation for finalized schema 1 plans."""
+"""Regenerable workspace examples and read-only review of schema 1 plans."""
 
 from dataclasses import asdict
 from math import cos, radians, sin
@@ -7,25 +7,57 @@ from typing import Literal
 from pydantic import ValidationError
 
 from app.domain.design import EmbroideryDesign, EmbroideryLayer, EmbroideryObject
-from app.domain.geometry import Point2D, PolygonGeometry, Polyline, SatinColumn
+from app.domain.geometry import (
+    ManualStitchPath,
+    Path,
+    Point2D,
+    PolygonGeometry,
+    Polyline,
+    SatinColumn,
+)
 from app.domain.parameters import (
     RunningStitchParameters,
     SatinStitchParameters,
     TatamiFillParameters,
-    Underlay,
-    UnderlayLayer,
 )
 from app.domain.plan import StitchPlan
 from app.domain.serialization import deserialize_project
 from app.domain.threads import EmbroideryThread, ThreadColor, ThreadPalette
 from app.engines import running_stitch, satin_stitch, tatami_fill
-from app.engines.plan_review import MAX_COMMANDS, check_plan
+from app.engines.plan_review import MAX_COMMANDS, EditSource, Outline, Target, check_plan
 from app.engines.plan_review import PlanSnapshot as Preview
 from app.engines.plan_review import states as states
-from app.engines.stitch_sequence import SequenceResult, sequence
+from app.engines.stitch_sequence import SequenceOptions, SequenceResult, sequence
+from app.geometry.bounds import bounds, from_points
+from app.layers import LayerEdit, edit_layers
+from app.properties import (
+    NONE,
+    TATAMI_MAX_MM,
+    PropertyEdit,
+    edit_properties,
+    fill_boundary,
+    tatami_object,
+)
+from app.threads import ThreadEdit, edit_threads
+from app.transforms import PathEdit, Transform, edit_path, transformed
 
 MAX_BYTES = 12 * 1024 * 1024
-NONE = Underlay(layers=(UnderlayLayer(kind="NONE"),))
+
+# The only supported editor profile. Tatami resolves phase to half the row
+# spacing and distribution from the object's stagger in TatamiOptions.resolve.
+RUNNING = running_stitch.RunningOptions()
+SATIN = satin_stitch.SatinOptions()
+TATAMI = tatami_fill.TatamiOptions(maximum_stitch_length_mm=TATAMI_MAX_MM)
+SEQUENCING = SequenceOptions()
+
+
+def _paths(obj: EmbroideryObject) -> tuple[Path | ManualStitchPath, ...]:
+    shape = obj.geometry
+    if isinstance(shape, PolygonGeometry):
+        return (shape.exterior, *shape.holes)
+    if isinstance(shape, SatinColumn):
+        return (shape.left_rail, shape.right_rail)
+    return (shape,)
 
 
 def preview(
@@ -34,6 +66,7 @@ def preview(
     result: SequenceResult | None = None,
     *,
     project_name: str | None = None,
+    editable: bool = False,
 ) -> Preview:
     if not plan:
         raise ValueError("No stitch plan. Choose a project with a finalized plan.")
@@ -45,6 +78,28 @@ def preview(
         revision=design.revision,
         palette=design.palette,
         plan=plan,
+        edit_source=EditSource(profile="workspace-v1", design=design) if editable else None,
+        outlines=tuple(
+            Outline(
+                thread_id=obj.thread_id,
+                path=path,
+                target=Target(
+                    object_id=obj.id,
+                    bounds=from_points(path.positions)
+                    if isinstance(path, ManualStitchPath)
+                    else bounds(path),
+                    filled=isinstance(obj.geometry, PolygonGeometry),
+                    can_fill=True if fill_boundary(obj) else None,
+                )
+                if editable and not (layer.locked or obj.locked)
+                else None,
+            )
+            for layer in design.layers
+            if layer.visible
+            for obj in layer.objects
+            if obj.visible
+            for path in _paths(obj)
+        ),
         provenance=[asdict(b) for b in result.provenance] if result else None,
         diagnostics=[asdict(d) for d in result.diagnostics] if result else [],
     )
@@ -77,7 +132,15 @@ def open_project(data: bytes) -> Preview:
         if str(exc).startswith("Viewer limit"):
             raise
         raise ValueError("Invalid JSON. Open a UTF-8 STITCH OS project file.") from exc
-    return preview(project.design, project.stitch_plan, project_name=project.name)
+    view = preview(project.design, project.stitch_plan, project_name=project.name)
+    # Imports can show the saved hierarchy without granting a regeneration profile.
+    fields = {"id": True, "name": True, "visible": True, "locked": True}
+    objects = {**fields, "thread_id": True, "parameters": {"stitch_type"}}
+    layers = [
+        layer.model_dump(mode="json", include={**fields, "objects": {"__all__": objects}})
+        for layer in project.design.layers
+    ]
+    return view.model_copy(update={"review_layers": layers})
 
 
 def _thread(key: str, name: str, color: str) -> EmbroideryThread:
@@ -86,22 +149,6 @@ def _thread(key: str, name: str, color: str) -> EmbroideryThread:
 
 def _ring(*coords: tuple[float, float], closed: bool = True) -> Polyline:
     return Polyline(points=tuple(Point2D(x=x, y=y) for x, y in coords), closed=closed)
-
-
-def _fill(shape: PolygonGeometry, spacing: float, thread: str) -> EmbroideryObject:
-    return EmbroideryObject(
-        id="tatami",
-        name="Tatami",
-        thread_id=thread,
-        source_geometry=shape,
-        parameters=TatamiFillParameters(
-            row_spacing_mm=spacing,
-            stitch_length_mm=4,
-            angle_deg=0,
-            pull_compensation_mm=0,
-            underlay=NONE,
-        ),
-    )
 
 
 def _design(
@@ -125,7 +172,7 @@ def reference(hole: bool = True) -> EmbroideryDesign:
         "reference",
         "Protected central hole" if hole else "Solid rectangle",
         (_thread("A", "Turquoise", "#50E2CB"),),
-        [_fill(shape, 1, "A")],
+        [tatami_object(shape, 1, "A")],
     )
 
 
@@ -203,34 +250,86 @@ def motif() -> EmbroideryDesign:
             )
         )
     objects.append(
-        _fill(PolygonGeometry(exterior=_star(15, 10.8), holes=(_star(6.8, 4.7),)), 0.47, "I3")
+        tatami_object(
+            PolygonGeometry(exterior=_star(15, 10.8), holes=(_star(6.8, 4.7),)), 0.47, "I3"
+        )
     )
     return _design("zellige", "Zellige star", threads, objects)
 
 
-def example(kind: Literal["motif", "hole"]) -> Preview:
+def example(kind: Literal["motif", "hole", "line"]) -> Preview:
+    if kind == "line":
+        line = EmbroideryObject(
+            id="line",
+            name="Running line",
+            thread_id="A",
+            source_geometry=_ring((0, 0), (20, 0), closed=False),
+            parameters=RunningStitchParameters(stitch_length_mm=2.5),
+        )
+        return build_example(
+            _design("line", "Running line", (_thread("A", "Gold", "#FFBE58"),), [line])
+        )
     return build_example(motif() if kind == "motif" else reference())
 
 
+def regenerate(
+    edit: Transform | PathEdit | LayerEdit | PropertyEdit | ThreadEdit | EditSource,
+) -> Preview | EditSource | None:
+    if isinstance(edit, EditSource):
+        return _regenerated(edit.design)
+    if isinstance(edit, ThreadEdit):
+        design = edit_threads(edit)
+    elif isinstance(edit, PropertyEdit):
+        design = edit_properties(edit)
+    elif isinstance(edit, LayerEdit):
+        design = edit_layers(edit)
+    else:
+        design = edit_path(edit) if isinstance(edit, PathEdit) else transformed(edit)
+    if design is edit.source.design:
+        return None
+    return _regenerated(design)
+
+
+def _regenerated(design: EmbroideryDesign) -> Preview | EditSource:
+    if not design.palette.threads or len(design.palette.threads) > 1024:
+        raise ValueError("A workspace requires 1 to 1,024 threads.")
+    if not any(
+        obj.visible for layer in design.layers if layer.visible for obj in layer.objects
+    ):
+        return EditSource(profile="workspace-v1", design=design)
+    return build_example(design)
+
+
 def build_example(design: EmbroideryDesign) -> Preview:
+    """Workspace-v1 runs every visible object at the new revision, with ties off."""
     results = []
-    for obj in design.layers[0].objects:
+    for obj in (
+        obj for layer in design.layers if layer.visible for obj in layer.objects if obj.visible
+    ):
+        if isinstance(obj.geometry, ManualStitchPath):
+            # The sequencer reads authored positions directly from this revision.
+            continue
         if isinstance(obj.parameters, TatamiFillParameters):
             result = tatami_fill.generate(
                 obj,
                 source_revision=design.revision,
-                options=tatami_fill.TatamiOptions(
-                    maximum_stitch_length_mm=4,
-                    distribution_mode="BALANCED",
-                    row_phase_mm=obj.parameters.row_spacing_mm / 2,
-                ),
+                options=TATAMI,
             )
         elif isinstance(obj.parameters, SatinStitchParameters):
-            result = satin_stitch.generate(obj, source_revision=design.revision)
+            result = satin_stitch.generate(obj, source_revision=design.revision, options=SATIN)
         else:
-            result = running_stitch.generate(obj, source_revision=design.revision)
+            result = running_stitch.generate(
+                obj, source_revision=design.revision, options=RUNNING
+            )
+        if result.status == "ERROR":
+            detail = "; ".join(d.message for d in result.diagnostics[:3])
+            if isinstance(obj.parameters, SatinStitchParameters):
+                detail = detail.replace("guides", "direction rungs").replace("guide ", "rung ")
+            raise ValueError(f"{obj.name}: " + detail)
         results.append(result)
-    sequenced = sequence(design, results)
+    sequenced = sequence(design, results, options=SEQUENCING)
     if not sequenced.plan:
-        raise RuntimeError(str(sequenced.diagnostics))
-    return preview(design, sequenced.plan, sequenced)
+        raise ValueError(
+            "Sequence failed. " + "; ".join(d.message for d in sequenced.diagnostics[:3])
+        )
+    return preview(design, sequenced.plan, sequenced, editable=True)

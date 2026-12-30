@@ -8,15 +8,25 @@ import {
   ChevronsLeft,
   ChevronsRight,
   FolderOpen,
+  FilePlus2,
   Download,
   PanelRight,
   Pause,
   Play,
+  Save,
+  SaveAll,
   SkipBack,
   SkipForward,
   X,
 } from "lucide-react";
 import { Surface } from "./Surface";
+import type { ViewMode } from "./outlines";
+import {
+  InspectorPanel,
+  useInspector,
+  type InspectorTab,
+} from "./InspectorPanel";
+import { PropertiesPanel, selectionCount } from "./PropertiesPanel";
 import { ExportDialog } from "./ExportDialog";
 import {
   advance,
@@ -25,64 +35,349 @@ import {
   togglePlay,
   type Replay,
 } from "./replay";
-import { load, type Input, type Loaded } from "./load";
+import { load, type Input, type Loaded, type NativeInput } from "./load";
+import { ProjectFiles, type DocumentState } from "./projectFiles";
+import { useProjectActions } from "./ProjectActions";
+import {
+  translate,
+  unchanged,
+  valid,
+  type Edit,
+  type Change,
+  type LayerChange,
+  type PropertyChange,
+  type ThreadChange,
+} from "./selection";
+import {
+  usePaths,
+  type Drawing,
+  type PathEditor,
+  type PathTool,
+} from "./usePaths";
+import { useSelection, type Draft, type Editor } from "./useSelection";
+import { TransformPanel } from "./TransformPanel";
+import { ShapePanel } from "./ShapePanel";
+import { digitTools, fillAngle } from "./useDigitize";
+import { PointEditor } from "./DigitizeTools";
+import { LayersPanel } from "./LayersPanel";
+import { ThreadsPanel } from "./ThreadsPanel";
+import { actionName, matchesSource, record, type Timeline } from "./history";
+import { HistoryControls } from "./HistoryControls";
+import { KeyboardShortcuts } from "./KeyboardShortcuts";
+import {
+  ShortcutContext,
+  hint,
+  shortcuts,
+  type Commands,
+  useCommands,
+  useDismiss,
+  useKeyboard,
+} from "./shortcuts";
 import "./viewer.css";
 
-export function Viewer() {
-  const file = useRef<HTMLInputElement>(null);
-  const [request, setRequest] = useState<{ input: Input; id: number } | null>({
-    input: "motif",
-    id: 0,
-  });
-  const [current, setCurrent] = useState<(Loaded & { id: number }) | null>(
-    null,
+type ViewerProps = { initial?: NativeInput; back?: () => void };
+export function Viewer(props: ViewerProps) {
+  const keyboard = useKeyboard();
+  return (
+    <ShortcutContext value={keyboard}>
+      <DocumentViewer {...props} />
+    </ShortcutContext>
   );
+}
+
+function DocumentViewer({ initial, back }: ViewerProps) {
+  const [request, setRequest] = useState<{
+    input: Input;
+    id: number;
+    token: number;
+    discard?: boolean;
+    edit?: Edit;
+    name?: string;
+    restore?: { index: number; source: Edit["source"] };
+    accepted?: (next: Replay) => void;
+  } | null>({
+    input: initial ?? "motif",
+    id: 0,
+    token: 0,
+  });
+  const [current, setCurrent] = useState<DocumentState | null>(null);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
-  const [inspect, setInspect] = useState(() => window.innerWidth >= 850);
+  const [draft, preview] = useState<Draft | null>(null);
+  const [drawing, draw] = useState<Drawing | null>(null);
+  const [inspectorDraft, setInspectorDraft] = useState(false);
+  const history = current?.history;
+  const actions = useProjectActions({
+    current,
+    back,
+    draft: !!drawing || inspectorDraft || !!draft,
+    busy: !!request,
+    exporting,
+    open: openNative,
+    error: setError,
+    saved: (state, filename) => {
+      const saved = state.history!.entries[state.history!.cursor]!.source;
+      setCurrent((prev) =>
+        prev?.files === state.files ? { ...prev, filename, saved } : prev,
+      );
+    },
+  });
+  const { dirty } = actions;
+  useEffect(() => {
+    if (!dirty || "__TAURI_INTERNALS__" in window) return;
+    function guard(e: BeforeUnloadEvent) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [dirty]);
+  const inspector = useInspector();
   const serial = useRef(0);
+  const operation = useRef(0);
+  const restoring = useRef(false);
+  const cancelRequest = useCallback(() => {
+    operation.current++;
+    restoring.current = false;
+    setRequest(null);
+    if (request?.edit) draw(null);
+  }, [request]);
   function open(input: Input) {
-    setExporting(false);
+    if (dirty && (request?.restore || request?.edit)) cancelRequest();
+    actions.guard((discard) => {
+      setExporting(false);
+      setError("");
+      restoring.current = false;
+      setRequest({
+        input,
+        discard,
+        id: ++serial.current,
+        token: ++operation.current,
+      });
+    });
+  }
+  function openNative() {
+    open({ id: crypto.randomUUID(), recover: false });
+  }
+  function commit({ ids, matrix }: Draft) {
+    preview(null);
+    if (!current?.replay.source || !ids.length || request || unchanged(matrix))
+      return;
+    if (!valid(matrix)) {
+      setError("Use finite values and nonzero dimensions.");
+      return;
+    }
+    submit({ object_ids: ids, matrix });
+  }
+  function submit(
+    change: Change,
+    accepted?: (next: Replay) => void,
+    name?: string,
+  ) {
+    if (
+      request ||
+      actions.leaving ||
+      restoring.current ||
+      !current?.replay.source
+    )
+      return;
     setError("");
-    setRequest({ input, id: ++serial.current });
+    setExporting(false);
+    setRequest({
+      input: current.input,
+      id: current.id,
+      token: ++operation.current,
+      name: name ?? actionName(change),
+      accepted,
+      edit: {
+        source: current.replay.source,
+        revision: current.replay.revision,
+        ...change,
+      },
+    });
+  }
+  function restore(index: number, accepted: (next: Replay) => void) {
+    const entry = history?.entries[index];
+    if (
+      !current ||
+      !entry ||
+      history?.cursor === index ||
+      restoring.current ||
+      actions.leaving ||
+      request ||
+      exporting ||
+      draft ||
+      drawing ||
+      inspectorDraft
+    )
+      return;
+    restoring.current = true;
+    setError("");
+    setRequest({
+      input: current.input,
+      id: current.id,
+      token: ++operation.current,
+      restore: { index, source: entry.source },
+      accepted,
+    });
   }
   useEffect(() => {
     if (!request) return;
+    const replacing = !request.edit && !request.restore;
+    const native =
+      typeof request.input === "object" && "recover" in request.input
+        ? request.input
+        : undefined;
+    let adopted = false;
+    let started = false;
     const abort = new AbortController();
     const { signal } = abort;
+    const obsolete = () =>
+      signal.aborted ||
+      request.token !== operation.current ||
+      ((request.edit || request.restore) && request.id !== current?.id);
     Promise.resolve()
       .then(() => {
         signal.throwIfAborted();
-        return load(request.input, signal);
+        started = true;
+        return load(
+          request.input,
+          signal,
+          request.edit,
+          request.restore?.source,
+        );
       })
       .then((data) => {
-        if (signal.aborted) return;
-        setCurrent({ ...data, id: request.id });
+        if (obsolete()) return;
+        if (
+          request.restore &&
+          (!data?.replay.source ||
+            !data.replay.design ||
+            data.replay.design_id !== request.restore.source.design.id ||
+            data.replay.revision !== request.restore.source.design.revision ||
+            !matchesSource(request.restore.source, data.replay.source))
+        ) {
+          throw Error(
+            "The restored workspace does not match the selected state.",
+          );
+        }
+        if (data) {
+          if (
+            request.edit &&
+            (!data.replay.source ||
+              !data.replay.design ||
+              data.replay.design_id !== request.edit.source.design.id ||
+              data.replay.revision !== request.edit.revision + 1)
+          )
+            throw Error(
+              "Regeneration returned a mismatched design or revision.",
+            );
+          const nextHistory = request.restore
+            ? { ...history!, cursor: request.restore.index }
+            : data.replay.source
+              ? record(
+                  data.replay.source,
+                  request.name ??
+                    (request.input === "blank"
+                      ? "New design"
+                      : "Opened design"),
+                  request.edit ? history : undefined,
+                )
+              : undefined;
+          request.accepted?.(data.replay);
+          if (replacing) {
+            const files = new ProjectFiles(native?.id);
+            adopted = true;
+            const saved = native?.recover
+              ? undefined
+              : nextHistory?.entries[0]?.source;
+            setCurrent({
+              ...data,
+              files,
+              saved,
+              id: request.id,
+              history: nextHistory,
+            });
+            preview(null);
+            setInspectorDraft(false);
+            if (history)
+              void current?.files
+                .close(!!request.discard)
+                .catch((err) => setError(String(err)));
+          } else {
+            setCurrent((prev) =>
+              prev && prev.id === request.id
+                ? {
+                    ...prev,
+                    replay: data.replay,
+                    snapshot: data.snapshot,
+                    history: nextHistory,
+                  }
+                : prev,
+            );
+          }
+        }
+        restoring.current = false;
+        if (data || !replacing) draw(null);
         setRequest(null);
       })
       .catch((err) => {
-        if (signal.aborted) return;
-        setError(err instanceof Error ? err.message : String(err));
+        if (obsolete()) return;
+        restoring.current = false;
+        if (!replacing)
+          draw((old) =>
+            old?.digit && !old.digit.direction
+              ? old
+              : old && !old.id && !old.shape && !old.digit
+                ? { ...old, closed: false }
+                : null,
+          );
+        setError(
+          (request.restore
+            ? "Restore failed. "
+            : request.edit
+              ? "Edit rolled back. "
+              : "") + (err instanceof Error ? err.message : String(err)),
+        );
         setRequest(null);
+      })
+      .finally(() => {
+        if (replacing && native && !adopted && started) {
+          void new ProjectFiles(native.id)
+            .close(false)
+            .catch((err) => setError(String(err)));
+        }
       });
-    return () => abort.abort();
-  }, [request]);
-  const selected = current
-    ? typeof current.input === "string"
-      ? current.input
-      : "project"
-    : "";
+    return () => {
+      abort.abort();
+    };
+  }, [request, current?.id, current?.files, history]);
   const busy = !!request;
+  const pending = request?.edit;
+  const shown =
+    pending && "matrix" in pending
+      ? { ids: pending.object_ids, matrix: pending.matrix }
+      : draft;
+  const canExport =
+    !!current?.replay.n &&
+    !busy &&
+    !actions.saving &&
+    !actions.leaving &&
+    !draft &&
+    !drawing &&
+    !inspectorDraft;
+  const review = () => setExporting(true);
+  useCommands({ export: canExport && review });
+  useDismiss("request", busy, cancelRequest);
+  useDismiss("notice", !!error, () => setError(""));
+  const viewer = useRef<HTMLDivElement>(null);
+  useDismiss("tip", true, () => {
+    viewer.current!.dataset.hideTips = "true";
+  });
   return (
     <div
       className="viewer"
-      onKeyDownCapture={(e) => {
-        if (e.key === "Escape" && !exporting) {
-          if (busy) setRequest(null);
-          else if (error) setError("");
-          else e.currentTarget.dataset.hideTips = "true";
-        }
-      }}
+      ref={viewer}
       onFocusCapture={(e) => delete e.currentTarget.dataset.hideTips}
       onPointerOver={(e) => delete e.currentTarget.dataset.hideTips}
     >
@@ -93,32 +388,39 @@ export function Viewer() {
             Back to dashboard
           </span>
         </a>
-        <h1>Stitch Viewer</h1>
+        <h1 dir="auto" title={current?.replay.name}>
+          {current?.filename ?? current?.replay.name ?? "Stitch Viewer"}
+        </h1>
+        {actions.saving ? (
+          <span role="status">Saving…</span>
+        ) : (
+          dirty && <span className="unsaved">Unsaved</span>
+        )}
+        <ToolButton
+          label="New blank design"
+          disabled={actions.saving || actions.leaving}
+          className="icon"
+          onClick={() => open("blank")}
+        >
+          <FilePlus2 />
+        </ToolButton>
         <select
           aria-label="Design examples"
-          value={selected}
-          onChange={(e) => open(e.target.value as "motif" | "hole")}
+          disabled={actions.saving || actions.leaving}
+          value=""
+          onChange={(e) => open(e.target.value as "motif" | "hole" | "line")}
         >
-          {!current && (
-            <option value="" disabled>
-              Choose example
-            </option>
-          )}
-          {selected === "project" && (
-            <option value="project" disabled>
-              {current?.replay.name}
-            </option>
-          )}
-          <optgroup label="Examples">
-            <option value="motif">Example · Zellige star</option>
-            <option value="hole">Example · Protected central hole</option>
-          </optgroup>
+          <option value="" disabled hidden>
+            Examples
+          </option>
+          <option value="motif">Example · Zellige star</option>
+          <option value="hole">Example · Protected central hole</option>
+          <option value="line">Example · Running line (20 mm)</option>
         </select>
         <input
           type="file"
           accept=".json,application/json"
           hidden
-          ref={file}
           aria-label="Project file"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -126,44 +428,67 @@ export function Viewer() {
             if (f) open(f);
           }}
         />
-        <button
-          className="open tool"
-          aria-label="Open Project JSON"
-          onClick={() => file.current?.click()}
+        <ToolButton
+          className="open"
+          label={shortcuts.open.label}
+          disabled={actions.saving || actions.leaving}
+          {...hint("open")}
+          onClick={openNative}
         >
           <FolderOpen />
-          <span>Open Project JSON</span>
-          <span role="tooltip" className="tip">
-            Open Project JSON
-          </span>
-        </button>
+          <span>{shortcuts.open.label}</span>
+        </ToolButton>
+        <ToolButton
+          className="icon"
+          label={shortcuts.save.label}
+          {...hint("save")}
+          disabled={!actions.canSave}
+          onClick={() => void actions.save(false)}
+        >
+          <Save />
+        </ToolButton>
+        <ToolButton
+          className="icon"
+          label={shortcuts.saveAs.label}
+          {...hint("saveAs")}
+          disabled={!actions.canSave}
+          onClick={() => void actions.save(true)}
+        >
+          <SaveAll />
+        </ToolButton>
         <button
           className="export primary"
           aria-haspopup="dialog"
-          disabled={!current || busy}
-          onClick={() => setExporting(true)}
+          {...hint("export")}
+          disabled={!canExport}
+          onClick={review}
         >
           <Download />
-          Export DST
+          {shortcuts.export.label}
         </button>
         <ToolButton
           className="icon"
           label="Inspector"
-          aria-pressed={inspect}
+          aria-pressed={!!current && inspector.open}
+          aria-expanded={!!current && inspector.open}
           disabled={!current}
-          onClick={() => setInspect(!inspect)}
+          onClick={inspector.toggle}
         >
           <PanelRight />
         </ToolButton>
+        <KeyboardShortcuts />
       </header>
-      {(error || busy) && (
+      {(error || (busy && !pending)) && (
         <div className="notice" role={error ? "alert" : "status"}>
           <span>
-            {error || "Loading preview…"}{" "}
+            {error ||
+              (request?.restore
+                ? "Restoring history…"
+                : "Loading preview…")}{" "}
             {current && "Still showing " + current.replay.name + "."}
           </span>
           {busy ? (
-            <button onClick={() => setRequest(null)}>Cancel</button>
+            <button onClick={cancelRequest}>Cancel</button>
           ) : (
             <ToolButton
               label="Dismiss error"
@@ -179,30 +504,184 @@ export function Viewer() {
         <Player
           key={current.id}
           data={current}
-          inspect={inspect}
-          busy={busy || exporting}
+          history={history}
+          restore={restore}
+          inspectorDraft={inspectorDraft}
+          inspector={inspector}
+          busy={busy || exporting || !!actions.dialog || actions.leaving}
+          editor={{ draft: shown, preview, commit }}
+          submit={submit}
+          setInspectorDraft={setInspectorDraft}
+          pathEditor={{
+            draft: drawing,
+            preview: draw,
+            commit: submit,
+            error: setError,
+          }}
+          pending={!!pending}
         />
       )}
-      {current && exporting && (
+      {current && exporting && !shown && !drawing && (
         <ExportDialog data={current} close={() => setExporting(false)} />
       )}
+      {actions.dialog}
     </div>
   );
 }
 
 function Player({
   data,
-  inspect,
+  history,
+  restore,
+  inspectorDraft,
+  inspector,
   busy,
+  editor,
+  submit,
+  setInspectorDraft,
+  pathEditor,
+  pending,
 }: {
   data: Loaded;
-  inspect: boolean;
+  history?: Timeline;
+  restore: (index: number, accepted: (next: Replay) => void) => void;
+  inspectorDraft: boolean;
+  inspector: ReturnType<typeof useInspector>;
   busy: boolean;
+  editor: Editor;
+  submit: (
+    change: LayerChange | PropertyChange | ThreadChange,
+    accepted: (next: Replay) => void,
+  ) => void;
+  setInspectorDraft: (value: boolean) => void;
+  pathEditor: PathEditor;
+  pending: boolean;
 }) {
   const r = data.replay;
   const [{ k, playing }, setPlayback] = useState({ k: r.n, playing: false });
+  const [previous, remember] = useState(r);
+  if (previous !== r) {
+    remember(r);
+    setPlayback({ k: r.n, playing: false });
+  }
   const [speed, setSpeed] = useState(100);
-  const [highlight, mark] = useState<number | null>(null);
+  const [tab, setTab] = useState<InspectorTab>("Inspector");
+  const [captured, setCaptured] = useState(false);
+  const [result, setResult] = useState<{ key: string; message: string }>();
+  const [mode, setMode] = useState<ViewMode>(r.n ? "Stitches" : "Both");
+  const designOnly = mode === "Design outlines";
+  const pause = () =>
+    setPlayback((prev) => (prev.playing ? { ...prev, playing: false } : prev));
+  const selection = useSelection(r, editor, pause);
+  const paths = usePaths(
+    r,
+    pathEditor,
+    pause,
+    (id) => selection.activate(true, [id]),
+    selection.ids,
+  );
+  const selected = paths.active ? [paths.active.id] : selection.ids;
+  const selectionKey = JSON.stringify([r.revision, selected]);
+  function applyProperties(change: PropertyChange) {
+    if (!r.source || mode === "Stitches" || busy || editor.draft || paths.draft)
+      return;
+    pause();
+    submit(change, (next) => {
+      let ids = selected;
+      if (change.create_tatami) {
+        const objects = next.source!.design.layers.flatMap((l) => l.objects);
+        const fill =
+          objects[objects.findIndex((o) => o.id === selected[0]) - 1]!;
+        ids = [fill.id];
+        paths.switchTool(null);
+        selection.activate(true, ids);
+      }
+      const before = selectionCount(r, selected);
+      const after = selectionCount(next, ids);
+      const plan =
+        "Plan " +
+        r.penetrations.length +
+        " → " +
+        next.penetrations.length +
+        " sewn";
+      setResult({
+        key: JSON.stringify([next.revision, ids]),
+        message:
+          !change.create_tatami && before != null && after != null
+            ? "Selection " + before + " → " + after + " sewn · " + plan
+            : plan,
+      });
+    });
+  }
+  function manage(change: LayerChange) {
+    if (!r.source || mode === "Stitches" || busy || editor.draft || paths.draft)
+      return;
+    pause();
+    submit(change, (next) => reconcile(next, change.action === "create"));
+  }
+  function reconcile(next: Replay, created = false) {
+    const layers = next.source!.design.layers;
+    const available = layers.filter((l) => l.visible && !l.locked);
+    const active = created
+      ? layers.at(-1)
+      : (available.find((l) => l.id === paths.layer?.id) ?? available[0]);
+    paths.setLayer(active?.id ?? "");
+    const eligible = new Set(
+      available.flatMap((l) =>
+        l.objects.filter((o) => o.visible && !o.locked).map((o) => o.id),
+      ),
+    );
+    if (selection.active || paths.digit.id)
+      selection.activate(
+        eligible.size > 0,
+        selection.ids.filter((id) => eligible.has(id)),
+      );
+    if (
+      paths.digit.id ||
+      !active ||
+      (paths.active && !eligible.has(paths.active.id))
+    )
+      paths.switchTool(null);
+  }
+  function navigate(index: number) {
+    pause();
+    restore(index, (next) => {
+      setResult(undefined);
+      paths.restored();
+      reconcile(next);
+    });
+  }
+  function activate(tool: PathTool | "Select" | "Pan") {
+    if (digitTools.some((name) => name === tool)) {
+      selection.activate(
+        false,
+        tool === "Manual Stitch" || tool === "Satin Column" ? [] : selected,
+      );
+      if (tool === "Tatami direction") setTab("Properties");
+      else setTab("Inspector");
+    } else if (selection.active !== (tool === "Select") || paths.digit.tool)
+      selection.activate(
+        tool === "Select",
+        tool === "Select" && paths.digit.tool ? selected : [],
+      );
+    paths.switchTool(
+      tool === "Select" || tool === "Pan" ? null : tool,
+      selection.ids[0],
+    );
+  }
+  const paused = designOnly || !!editor.draft || !!paths.draft || !r.n;
+  function changeMode(next: ViewMode) {
+    if (next === "Stitches" && (selection.active || paths.tool))
+      activate("Pan");
+    if (next === "Design outlines")
+      setPlayback((prev) => ({ ...prev, playing: false }));
+    setMode(next);
+  }
+  const [highlightId, setHighlightId] = useState<string>();
+  const marked = r.threads.findIndex((t) => t.id === highlightId);
+  const highlight = marked < 0 ? null : marked;
+  const mark = (index: number | null) =>
+    setHighlightId(index === null ? undefined : r.threads[index]!.id);
   const seek = useCallback(
     (next: number) =>
       setPlayback({ k: Math.min(r.n, Math.max(0, next)), playing: false }),
@@ -228,111 +707,306 @@ function Player({
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [playing, r, speed, busy]);
-  useEffect(() => {
-    function keyboard(e: KeyboardEvent) {
-      if (
-        busy ||
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey ||
-        !(e.target instanceof HTMLElement) ||
-        e.target.closest("input,select,textarea,[contenteditable]")
-      )
-        return;
-      if (e.key === " " && !e.target.closest("button,a")) {
-        if (!e.repeat) setPlayback(togglePlay(r, k, playing));
-      } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        const dir = e.key === "ArrowRight" ? 1 : -1;
-        seek(e.shiftKey ? stepStitch(r, k, dir) : k + dir);
-      } else if (e.key === "Home") seek(0);
-      else if (e.key === "End") seek(r.n);
-      else return;
-      e.preventDefault();
-    }
-    window.addEventListener("keydown", keyboard);
-    return () => window.removeEventListener("keydown", keyboard);
-  }, [r, k, playing, busy, seek]);
+  const ready = !busy && !captured && !inspectorDraft && !editor.draft;
+  const editable = ready && mode !== "Stitches" && !!r.source;
+  const digit = paths.digit;
+  const point = digit.rungs ? digit.rung >= 0 : !!digit.focusNode;
+  const pen = paths.tool === "Pen" && !!paths.draft;
+  const node =
+    paths.tool === "Edit Nodes" &&
+    !paths.draft &&
+    !!paths.active?.nodes[paths.index];
+  useDismiss(
+    "draft",
+    editable && (!!paths.draft || node || point || digit.insert),
+    digit.tool ? digit.cancel : paths.cancel,
+  );
+  const selectedObjects = selection.active && !!selection.ids.length;
+  const canMove =
+    editable &&
+    !playing &&
+    !paths.tool &&
+    selectedObjects &&
+    !!selection.bounds;
+  function nudge(e: KeyboardEvent) {
+    const step = e.shiftKey ? 1 : 0.1;
+    selection.apply(
+      translate(
+        e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0,
+        e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0,
+      ),
+    );
+  }
   const buttons = [
-    ["Start", SkipBack, 0],
-    ["Previous STITCH", ChevronsLeft, stepStitch(r, k, -1)],
-    ["Previous command", ChevronLeft, k - 1],
-    [playing ? "Pause" : "Play", playing ? Pause : Play, null],
-    ["Next command", ChevronRight, k + 1],
-    ["Next STITCH", ChevronsRight, stepStitch(r, k, 1)],
-    ["End", SkipForward, r.n],
+    ["start", SkipBack, 0],
+    ["previousStitch", ChevronsLeft, stepStitch(r, k, -1)],
+    ["previous", ChevronLeft, k - 1],
+    ["play", playing ? Pause : Play, null],
+    ["next", ChevronRight, k + 1],
+    ["nextStitch", ChevronsRight, stepStitch(r, k, 1)],
+    ["end", SkipForward, r.n],
   ] as const;
+  const transport = buttons.map(([action, Icon, target]) => ({
+    label:
+      action === "play"
+        ? playing
+          ? "Pause"
+          : "Play"
+        : shortcuts[action].label,
+    Icon,
+    action,
+    run: target === null ? toggle : () => seek(target),
+    disabled:
+      busy ||
+      paused ||
+      (target !== null &&
+        (target < 0 ||
+          target > r.n ||
+          target === k ||
+          (action === "nextStitch" && k >= r.penetrations.at(-1)!) ||
+          (action === "previousStitch" && k <= r.penetrations[0]!))),
+  }));
+  const playback: Commands = {};
+  if (ready && !paths.tool) {
+    for (const { action, disabled, run } of transport) {
+      if (
+        !disabled &&
+        (!selectedObjects || shortcuts[action].scope !== "playback")
+      )
+        playback[action] = run;
+    }
+  }
+  useCommands({
+    ...playback,
+    finish:
+      editable &&
+      (pen
+        ? () => paths.finish(false)
+        : !!paths.draft &&
+          (digit.manual ||
+            digit.tool === "Satin Column" ||
+            digit.tool === "Edit Satin") &&
+          digit.finish),
+    back:
+      editable &&
+      (pen
+        ? paths.back
+        : (point || (digit.placing && !!paths.draft)) &&
+          (() => digit.remove(true))),
+    remove: editable && (node ? paths.remove : point && (() => digit.remove())),
+    nudge: canMove && nudge,
+    coarse: canMove && nudge,
+  });
   return (
     <>
-      <div className="workspace">
-        <Surface r={r} k={k} highlight={highlight} />
-        {inspect && <Inspector r={r} k={k} highlight={highlight} mark={mark} />}
+      <div
+        className="workspace"
+        onGotPointerCapture={(e) => {
+          if (
+            e.target instanceof Element &&
+            e.target.matches("canvas,.drag-grip,.ruler,.guide-handle")
+          )
+            setCaptured(true);
+        }}
+        onLostPointerCapture={() => setCaptured(false)}
+      >
+        <Surface
+          history={
+            history && (
+              <HistoryControls
+                history={history}
+                disabled={
+                  busy ||
+                  mode === "Stitches" ||
+                  captured ||
+                  !!editor.draft ||
+                  !!paths.draft ||
+                  inspectorDraft
+                }
+                restore={navigate}
+              />
+            )
+          }
+          r={r}
+          k={k}
+          highlight={highlight}
+          mode={mode}
+          changeMode={changeMode}
+          selection={selection}
+          paths={paths}
+          activate={activate}
+          busy={busy || inspectorDraft}
+          pending={pending}
+        />
+        {inspector.open && (
+          <InspectorPanel layout={inspector} tab={tab} setTab={setTab}>
+            {tab === "Threads" ? (
+              <ThreadsPanel
+                key={String(mode === "Stitches")}
+                r={r}
+                ids={selected}
+                readOnly={mode === "Stitches" || !r.source}
+                busy={busy || !!editor.draft || !!paths.draft}
+                active={paths.thread}
+                setActive={paths.setThread}
+                setDirty={setInspectorDraft}
+                commit={(change, accepted) => {
+                  pause();
+                  submit(change, accepted);
+                }}
+              />
+            ) : tab === "Properties" ? (
+              <PropertiesPanel
+                anglePreview={
+                  paths.draft?.digit?.direction
+                    ? fillAngle(paths.draft.digit.direction)
+                    : undefined
+                }
+                key={selectionKey}
+                r={r}
+                ids={selected}
+                stitchesOnly={mode === "Stitches"}
+                busy={busy || !!editor.draft || !!paths.draft}
+                setDirty={setInspectorDraft}
+                result={
+                  result?.key === selectionKey ? result.message : undefined
+                }
+                commit={applyProperties}
+              />
+            ) : tab === "Layers" ? (
+              <LayersPanel
+                r={r}
+                readOnly={mode === "Stitches" || !r.source}
+                busy={busy || !!editor.draft || !!paths.draft}
+                active={paths.layer?.id}
+                setActive={paths.setLayer}
+                selected={selected}
+                select={(ids) => {
+                  paths.switchTool(null);
+                  selection.activate(true, ids);
+                }}
+                commit={manage}
+              />
+            ) : (
+              <>
+                {paths.digit.tool && (
+                  <PointEditor digit={paths.digit} busy={busy || captured} />
+                )}
+                {paths.shape && (
+                  <ShapePanel
+                    paths={paths}
+                    shape={paths.shape}
+                    disabled={busy || !!paths.draft}
+                  />
+                )}
+                {selection.active && (
+                  <TransformPanel
+                    key={JSON.stringify([r.revision, selection.ids])}
+                    selection={selection}
+                    disabled={busy || !!editor.draft}
+                  />
+                )}
+                {r.n ? (
+                  <Inspector r={r} k={k} highlight={highlight} mark={mark} />
+                ) : (
+                  !paths.digit.tool && (
+                    <div>
+                      <h3>{paths.layer?.name ?? "No drawing layer"}</h3>
+                      <div className="sub">
+                        {paths.layer
+                          ? "Visible · Unlocked"
+                          : "Open Layers to show, unlock or create a layer."}
+                      </div>
+                      {!paths.shape && (
+                        <p>
+                          Use Pen to draw a Running path. Press Enter to finish
+                          or click the first anchor to close. Choose Shapes for
+                          geometric outlines.
+                        </p>
+                      )}
+                    </div>
+                  )
+                )}
+              </>
+            )}
+          </InspectorPanel>
+        )}
       </div>
-      <footer>
-        <div className="timeline">
-          <label>
-            Command{" "}
+      {!r.n ? (
+        <footer>
+          {r.source?.design.layers.some((l) => l.objects.length)
+            ? "All objects hidden · Restore visibility in Layers to enable playback and export."
+            : "No stitch plan yet · Finish a path to enable playback and export."}
+        </footer>
+      ) : (
+        <footer>
+          <div className="timeline">
+            <label>
+              Command{" "}
+              <input
+                aria-label="Applied commands"
+                disabled={paused}
+                type="number"
+                min={0}
+                max={r.n}
+                value={k}
+                onChange={(e) => seek(Math.trunc(Number(e.target.value)))}
+              />{" "}
+              / {r.n}
+            </label>
             <input
-              aria-label="Applied commands"
-              type="number"
+              aria-label="Command timeline"
+              disabled={paused}
+              type="range"
               min={0}
               max={r.n}
               value={k}
-              onChange={(e) => seek(Math.trunc(Number(e.target.value)))}
-            />{" "}
-            / {r.n}
-          </label>
-          <input
-            aria-label="Command timeline"
-            type="range"
-            min={0}
-            max={r.n}
-            value={k}
-            onChange={(e) => seek(Number(e.target.value))}
-          />
-          <span>
-            Stitches{" "}
-            <b>
-              {r.stitches[k]} / {r.penetrations.length}
-            </b>
-          </span>
-        </div>
-        <div className="transport">
-          <span>{r.moves[k]} movements</span>
-          <div>
-            {buttons.map(([title, Icon, target]) => (
-              <ToolButton
-                key={title === "Pause" ? "Play" : title}
-                label={title}
-                className={target === null ? "primary play" : "icon"}
-                disabled={
-                  busy ||
-                  (target !== null &&
-                    (target < 0 ||
-                      target > r.n ||
-                      target === k ||
-                      (title === "Next STITCH" &&
-                        k >= r.penetrations.at(-1)!) ||
-                      (title === "Previous STITCH" && k <= r.penetrations[0]!)))
-                }
-                onClick={() => (target === null ? toggle() : seek(target))}
-              >
-                <Icon />
-              </ToolButton>
-            ))}
+              onChange={(e) => seek(Number(e.target.value))}
+            />
+            <span>
+              Stitches{" "}
+              <b>
+                {r.stitches[k]} / {r.penetrations.length}
+              </b>
+            </span>
           </div>
-          <select
-            aria-label="Commands per second"
-            value={speed}
-            onChange={(e) => setSpeed(Number(e.target.value))}
-          >
-            {[1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000].map((v) => (
-              <option key={v} value={v}>
-                {v} cmd/s
-              </option>
-            ))}
-          </select>
-        </div>
-      </footer>
+          <div className="transport">
+            {paused ? (
+              <span role="status">Playback paused</span>
+            ) : (
+              <span>
+                Movements <b>{r.moves[k]}</b>
+              </span>
+            )}
+            <div>
+              {transport.map(({ label, Icon, action, disabled, run }) => (
+                <ToolButton
+                  {...hint(action)}
+                  key={action}
+                  label={label}
+                  className={action === "play" ? "primary play" : "icon"}
+                  disabled={disabled}
+                  onClick={run}
+                >
+                  <Icon />
+                </ToolButton>
+              ))}
+            </div>
+            <select
+              aria-label="Commands per second"
+              disabled={paused}
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+            >
+              {[1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000].map((v) => (
+                <option key={v} value={v}>
+                  {v} cmd/s
+                </option>
+              ))}
+            </select>
+          </div>
+        </footer>
+      )}
     </>
   );
 }
@@ -364,25 +1038,13 @@ function Inspector({
     ["Travel", mm(r.travel) + " mm"],
   ];
   return (
-    <aside aria-label="Stitch inspector">
-      <div>
-        <h2 dir="auto" tabIndex={0}>
-          {r.name}
-        </h2>
-        <div className="sub">
-          {mm(b.right - b.left)} × {mm(b.top - b.bottom)} mm · Rev {r.revision}
-        </div>
-        {r.diagnostics.map((d, i) => (
-          <p key={i}>
-            {d.code} · {d.message}
-          </p>
-        ))}
-      </div>
+    <>
       <div>
         <h3>
           Current command <strong>{r.kind[k]}</strong>
         </h3>
         <div className="coords">
+          <small>Needle</small>
           <span>X {mm(r.x[k]!)}</span> <span>Y {mm(r.y[k]!)} mm</span>
         </div>
         <div className="active">
@@ -398,15 +1060,27 @@ function Inspector({
         </div>
         {s && (
           <div className="sub">
-            {block.role} · {s.object_id}
+            {block.role} · <bdi>{s.object_id}</bdi>
             {s.row_id != null && " · Row " + s.row_id}
             {s.interval_id != null && " · Interval " + s.interval_id}
           </div>
         )}
       </div>
+      {!!r.diagnostics.length && (
+        <div>
+          <h3>
+            Warnings <span>{r.diagnostics.length}</span>
+          </h3>
+          {r.diagnostics.map((d, i) => (
+            <p key={i}>
+              {d.code} · {d.message}
+            </p>
+          ))}
+        </div>
+      )}
       <div>
         <h3>
-          Threads <span>{r.threads.length}</span>
+          Playback highlight <span>{r.threads.length}</span>
         </h3>
         <div className="palette">
           {r.threads.map((t, i) => (
@@ -429,7 +1103,12 @@ function Inspector({
         </div>
       </div>
       <div>
-        <h3>Plan totals</h3>
+        <h3>
+          Plan totals <span>Rev {r.revision}</span>
+        </h3>
+        <div className="sub">
+          {mm(b.right - b.left)} × {mm(b.top - b.bottom)} mm
+        </div>
         {rows.map(([name, value]) => (
           <div className="metric" key={name}>
             {name}
@@ -437,6 +1116,6 @@ function Inspector({
           </div>
         ))}
       </div>
-    </aside>
+    </>
   );
 }

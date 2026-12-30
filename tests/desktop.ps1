@@ -1,5 +1,6 @@
 # Run from the repository root. Requires a logged-in Windows desktop.
-param([string]$Evidence, [switch]$Viewer)
+param([string]$Evidence, [switch]$Viewer,
+    [ValidateSet('startup','create','restore','workload','limits','protect','recover')][string]$Audit)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -23,6 +24,13 @@ if (Get-Process -Name 'stitch-os' -ErrorAction SilentlyContinue) {
 $logs = Join-Path ([IO.Path]::GetTempPath()) ("stitch-test-" + [guid]::NewGuid())
 if ($Evidence) {
     $stage = if ($Viewer) { 'relaunch' } else { 'startup' }
+    if ($Audit) {
+        $stage = $Audit
+        $run = Split-Path -Leaf $Evidence
+        if ($run -notmatch '^phase02-[a-f0-9]{32}$' -or
+            (Split-Path -Parent $Evidence) -ne (Join-Path $PWD '.tools') -or
+            ($Viewer.IsPresent -eq ($Audit -eq 'startup'))) { throw 'Invalid audit invocation' }
+    }
     $logs = Join-Path $Evidence $stage
 }
 New-Item -ItemType Directory $logs | Out-Null
@@ -48,8 +56,15 @@ try {
     }
     $env:STITCH_DATABASE = $db
     $env:STITCH_ENV = 'test'
+    $arguments = @('scripts/desktop.mjs','--no-watch')
+    if ($Audit) {
+        $identity = "app.stitchos.$run"
+        Set-Content -LiteralPath "$logs\audit.json" -Encoding ASCII -Value (
+            @{ identifier = $identity } | ConvertTo-Json)
+        $arguments += @('--config',"../.tools/$run/$stage/audit.json")
+    }
     $launcher = Start-Process -FilePath (Get-Command node.exe).Source -WindowStyle Hidden `
-        -WorkingDirectory $PWD.Path -ArgumentList 'scripts/desktop.mjs','--no-watch' `
+        -WorkingDirectory $PWD.Path -ArgumentList $arguments `
         -RedirectStandardOutput "$logs\desktop.out.log" -RedirectStandardError "$logs\desktop.err.log" -PassThru
     $deadline = (Get-Date).AddMinutes(25)
     do {
@@ -64,7 +79,11 @@ try {
     $control.SetWindowVisualState([System.Windows.Automation.WindowVisualState]::Normal)
 
     if ($Viewer) {
-        node tests/phase01.mjs $Evidence $port $window.Id
+        if ($Audit) {
+            node tests/phase02.mjs $Evidence $port $window.Id $Audit $native.Current.NativeWindowHandle
+        } else {
+            node tests/phase01.mjs $Evidence $port $window.Id
+        }
         if ($LASTEXITCODE) { throw 'WebView2 trajectory or native save check failed.' }
     } else {
     $deadline = (Get-Date).AddMinutes(3)

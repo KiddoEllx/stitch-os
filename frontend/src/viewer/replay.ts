@@ -1,3 +1,5 @@
+import { indexOutlines, type Outline, type RunningPath } from "./outlines";
+
 export interface Point {
   x: number;
   y: number;
@@ -11,9 +13,18 @@ export interface Bounds {
 export interface Thread {
   id: string;
   name: string;
-  manufacturer?: string;
-  catalog_number?: string;
+  manufacturer?: string | null;
+  catalog_number?: string | null;
   color: { red: number; green: number; blue: number };
+}
+export function threadHex({ red, green, blue }: Thread["color"]) {
+  return (
+    "#" +
+    [red, green, blue]
+      .map((v) => v.toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase()
+  );
 }
 type Command =
   | { kind: "STITCH" | "JUMP"; target: Point }
@@ -25,7 +36,50 @@ interface SourceRange {
   role: string;
   source: { object_id: string; row_id?: number; interval_id?: number };
 }
+export interface StitchSettings {
+  stitch_type: string;
+  path?: { positions: Point[] };
+  stitch_length_mm?: number;
+  repeat_count?: number;
+  spacing_mm?: number;
+  maximum_stitch_length_mm?: number;
+  split?: { maximum_piece_length_mm: number } | null;
+  row_spacing_mm?: number;
+  angle_deg?: number;
+  stagger?: { offset_fraction: number; cycle_rows: number } | null;
+  pull_compensation_mm?: number;
+}
+export type Rung = { kind: "line"; start: Point; end: Point };
+export type Column = {
+  kind: "satin_column";
+  left_rail: RunningPath;
+  right_rail: RunningPath;
+  guides: Rung[];
+};
+export interface Layer {
+  id: string;
+  name?: string;
+  visible: boolean;
+  locked: boolean;
+  objects: {
+    id: string;
+    name?: string;
+    thread_id: string;
+    visible: boolean;
+    locked: boolean;
+    parameters: StitchSettings;
+    source_geometry?:
+      | RunningPath
+      | Column
+      | { kind: "polygon"; exterior: RunningPath; holes: RunningPath[] };
+  }[];
+}
 export interface Preview {
+  review_layers?: Layer[];
+  edit_source?: {
+    profile: "workspace-v1";
+    design: { id: string; revision: number; layers: Layer[] };
+  };
   name: string;
   design_id: string;
   revision: number;
@@ -42,6 +96,7 @@ export interface Preview {
   };
   diagnostics: { code: string; message: string }[];
   provenance?: SourceRange[];
+  outlines?: Outline[];
 }
 
 function requireValid(valid: unknown): asserts valid {
@@ -84,6 +139,12 @@ export function indexPlan(input: Preview) {
       threads.length <= 1024,
   );
   const ids = new Map(threads.map((t, i) => [t.id, i]));
+  if (input.edit_source)
+    requireValid(
+      input.edit_source.profile === "workspace-v1" &&
+        input.edit_source.design.id === design_id &&
+        input.edit_source.design.revision === revision,
+    );
   requireValid(ids.size === threads.length);
   let active = ids.get(plan.initial_thread_id);
   requireValid(active !== undefined);
@@ -102,6 +163,7 @@ export function indexPlan(input: Preview) {
     stitches = new Uint32Array(n + 1),
     moves = new Uint32Array(n + 1);
   const kind: (Command["kind"] | "START")[] = ["START"];
+  const threadOrder = [active];
   const stops: number[] = [],
     penetrations: number[] = [];
   let p = plan.initial_position;
@@ -154,6 +216,7 @@ export function indexPlan(input: Preview) {
         const next = ids.get(c.thread_id);
         requireValid(next !== undefined && next !== active);
         active = next;
+        threadOrder.push(active);
         connected = false;
         changes++;
         break;
@@ -208,17 +271,101 @@ export function indexPlan(input: Preview) {
     stitches,
     moves,
     bounds,
+    design: indexOutlines(input.outlines ?? [], ids),
+    source: input.edit_source,
+    reviewLayers: input.review_layers,
     sewn,
     travel,
     trims,
     jumps,
     changes,
+    threadOrder,
     ties,
     stops,
     penetrations,
   };
 }
 export type Replay = ReturnType<typeof indexPlan>;
+
+export function blankReplay(): Replay {
+  const threads = [
+    { id: "A", name: "Turquoise", color: { red: 80, green: 226, blue: 203 } },
+    { id: "B", name: "Gold", color: { red: 255, green: 190, blue: 88 } },
+  ];
+  const design = {
+    id: "untitled",
+    name: "Untitled",
+    revision: 0,
+    palette: { threads },
+    layers: [
+      {
+        id: "layer-1",
+        name: "Layer 1",
+        visible: true,
+        locked: false,
+        objects: [],
+      },
+    ],
+  };
+  return emptyReplay({ profile: "workspace-v1", design });
+}
+
+// An empty or fully excluded workspace keeps its source but has no export snapshot.
+export function emptyReplay(source: {
+  profile: "workspace-v1";
+  design: {
+    id: string;
+    name: string;
+    revision: number;
+    layers: Layer[];
+    palette: { threads: Thread[] };
+  };
+}): Replay {
+  const { design } = source;
+  const { threads } = design.palette;
+  requireValid(
+    source.profile === "workspace-v1" &&
+      Number.isSafeInteger(design.revision) &&
+      !design.layers.some(
+        (l) => l.visible && l.objects.some((o) => o.visible),
+      ) &&
+      threads.length > 0 &&
+      threads.length <= 1024,
+  );
+  const bounds = { left: -50, right: 50, bottom: -35, top: 35 };
+  return {
+    name: design.name,
+    design_id: design.id,
+    revision: design.revision,
+    threads,
+    colors: threads.map(
+      ({ color: c }) => "rgb(" + [c.red, c.green, c.blue].join(",") + ")",
+    ),
+    source,
+    reviewLayers: undefined,
+    bounds,
+    design: { bounds, paths: [] },
+    n: 0,
+    x: new Float64Array(),
+    y: new Float64Array(),
+    kind: [],
+    thread: new Uint16Array(),
+    attached: new Uint8Array(),
+    stitches: new Uint32Array(),
+    moves: new Uint32Array(),
+    sewn: 0,
+    travel: 0,
+    trims: 0,
+    jumps: 0,
+    changes: 0,
+    threadOrder: [],
+    stops: [],
+    penetrations: [],
+    diagnostics: [],
+    provenance: undefined,
+    ties: undefined,
+  };
+}
 
 function firstAfter(
   count: number,

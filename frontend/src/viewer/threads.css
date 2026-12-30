@@ -1,0 +1,109 @@
+.viewer aside .thread-manager {
+  padding: 12px;
+  font-size: var(--text-label);
+  line-height: 1.45;
+}
+.thread-manager .sub,
+.thread-manager small {
+  display: block;
+  font-size: var(--text-label);
+  color: var(--color-secondary);
+}
+.thread-manager section {
+  border-top: var(--border);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.thread-manager fieldset {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: none;
+}
+.thread-manager form fieldset {
+  margin-top: 12px;
+  gap: 12px;
+}
+.thread-manager label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.thread-manager input {
+  background: var(--color-raised);
+  color: var(--color-primary);
+  border: 1px solid var(--color-control-edge);
+  border-radius: var(--radius-control);
+  height: 32px;
+  min-width: 0;
+  width: 100%;
+  padding: 4px 7px;
+}
+.thread-manager [aria-invalid="true"] {
+  border-color: var(--color-warning);
+}
+.thread-manager input[type="color"] {
+  cursor: pointer;
+  padding: 1px 4px;
+}
+.thread-manager button {
+  height: auto;
+  min-height: 30px;
+  padding: 4px 7px;
+  white-space: normal;
+  font-size: var(--text-label);
+}
+.thread-channels {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.thread-search,
+.thread-drawing,
+.thread-manager ol,
+.thread-manager li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.thread-search {
+  margin-block: 10px 8px;
+}
+.thread-manager .thread-list {
+  display: grid;
+  gap: 3px;
+  max-height: 236px;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+  margin: -3px;
+}
+.thread-list button {
+  justify-content: flex-start;
+  text-align: start;
+  padding-block: 7px;
+}
+.thread-list .swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.thread-manager ol {
+  flex-wrap: wrap;
+  list-style: none;
+  max-height: 128px;
+  overflow: auto;
+}
+.thread-manager li {
+  background: var(--color-raised);
+  padding: 4px 7px;
+  border-radius: var(--radius-control);
+  min-width: 0;
+}
+.thread-manager li + li::before {
+  content: "→";
+  color: var(--color-secondary);
+}

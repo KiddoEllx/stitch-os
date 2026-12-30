@@ -25,10 +25,14 @@ const response = {
 it("shows a pending probe and renders the IPC response", async () => {
   vi.mocked(invoke).mockResolvedValueOnce(response);
   render(<App />);
-  expect(screen.getByRole("button")).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Checking…" })).toBeDisabled();
+  expect(
+    screen.getByRole("button", { name: "Keyboard Shortcuts" }),
+  ).toHaveAttribute("aria-keyshortcuts", "F1");
   expect(await screen.findAllByText("Connected")).toHaveLength(2);
   expect(invoke).toHaveBeenCalledWith("system_status");
   expect(screen.getByText(/Windows 10/)).toBeVisible();
+  expect(screen.getByText("2.15 · Complete editor audit")).toBeVisible();
   expect(screen.getByText("SQLite 3.40.0")).toBeVisible();
 });
 

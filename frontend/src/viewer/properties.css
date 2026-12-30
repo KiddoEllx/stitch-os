@@ -1,0 +1,51 @@
+.stitch-properties {
+  font-size: var(--text-label);
+}
+.stitch-properties .sub {
+  color: var(--color-secondary);
+  line-height: 1.4;
+}
+.stitch-properties fieldset {
+  display: grid;
+  gap: 10px;
+  padding: 12px 0 0;
+  margin: 12px 0 0;
+  border: 0;
+  border-top: var(--border);
+  min-width: 0;
+}
+.stitch-properties label {
+  display: grid;
+  gap: 4px;
+}
+.stitch-properties input,
+.stitch-properties select {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+.stitch-properties input[aria-invalid="true"] {
+  border-color: var(--color-warning);
+}
+.property-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.property-actions button {
+  flex: 1;
+}
+.property-copy {
+  border-top: var(--border);
+  padding-top: 12px;
+}
+.property-copy button {
+  width: 100%;
+}
+.property-result {
+  margin-top: 10px;
+  padding: 8px;
+  background: var(--color-selected);
+  border-radius: var(--radius-control);
+}

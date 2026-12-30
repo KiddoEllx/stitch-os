@@ -11,12 +11,15 @@ export function ToolButton({
     <button
       type="button"
       {...props}
+      title={props["aria-keyshortcuts"] ? undefined : props.title}
       aria-label={label}
       className={"tool " + className}
     >
       {children}
       <span role="tooltip" className="tip">
         {label}
+        {props["aria-keyshortcuts"] &&
+          ` (${props["aria-keyshortcuts"].replaceAll("Control+", "Ctrl+").replaceAll(" ", " / ")})`}
       </span>
     </button>
   );
