@@ -78,9 +78,11 @@ review.
 
 Packaging is deferred and `bundle.active` is `false`. Start only when the user authorizes that step.
 
-1. Decide how Python ships. `backend.rs` starts `backend/.venv` in the checkout, which an installed
-   app will not have. Use `bundle.externalBin` for a frozen executable (the file on disk needs the target triple, such as
-   `name-x86_64-pc-windows-msvc.exe`) or `bundle.resources` for a runtime folder.
+1. Decide how Python ships. `backend.rs` starts `backend/.venv` under the compile-time checkout path,
+   which an installed app will not have. Use `bundle.externalBin` for a frozen executable (the file
+   on disk needs the target triple, such as `name-x86_64-pc-windows-msvc.exe`) or
+   `bundle.resources` for a runtime folder. Bundling alone is not enough. Also change `backend.rs`
+   to find and start the bundled copy from its installed location, and keep the development path.
 2. Set `bundle.active` to `true` and choose `targets`: `nsis` for a setup `.exe` or `msi` for WiX.
    MSI builds only on Windows. Tauri officially supports only the MSVC Windows target, while this
    project has built with the GNU toolchain, so verify that choice first.

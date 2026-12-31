@@ -32,6 +32,8 @@ SOFTWARE.
 
 Adapted from https://github.com/nodnarbnitram/claude-code-extensions at 35e7f7deae689e12b94f9c242b8f59efe0f66476. Shortened, corrected and made specific to STITCH OS.
 
+This copy is maintained by hand. It is left out of `skills-lock.json` on purpose so that `npx skills update` cannot replace the corrections.
+
 ```text
 MIT License
 
@@ -55,3 +57,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Not included: agent-browser
+
+The skill in https://github.com/vercel-labs/agent-browser is a stub. Its instructions load from a separately installed npm package, so this repository could not pin or review them. The scripts in `tests/` already drive the WebView2 window.
