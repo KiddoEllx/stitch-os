@@ -10,6 +10,7 @@ mod quantize;
 mod raster;
 mod reference;
 mod separation;
+mod thin;
 
 use backend::{Backend, Status};
 use std::sync::{Arc, Mutex};

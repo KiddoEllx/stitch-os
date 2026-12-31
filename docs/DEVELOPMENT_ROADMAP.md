@@ -48,7 +48,8 @@ The roadmap describes intended work. Completion and verification are recorded in
 | 3.5 | [Non-destructive noise reduction](STITCH_VISUALIZATION.md#noise-reduction) · edge-preserving and median filters, strength and independent comparison · complete |
 | 3.6 | [Non-destructive background removal](STITCH_VISUALIZATION.md#background-removal) · pick a source pixel, remove a connected region or all matches and preview transparency · complete |
 | 3.7 | [Non-destructive color quantization](STITCH_VISUALIZATION.md#color-quantization) · limit the visible crop to 2–32 colors and inspect the used palette · complete |
-| 3.8 | [Non-destructive color separation](STITCH_VISUALIZATION.md#color-separation) · per-color visibility and temporary Solo for the quantized reference |
+| 3.8 | [Non-destructive color separation](STITCH_VISUALIZATION.md#color-separation) · per-color visibility and temporary Solo for the quantized reference · complete |
+| 3.9 | [Non-destructive thin color cleanup](STITCH_VISUALIZATION.md#minimum-color-width) · optional minimum color width of 3, 5 or 7 source pixels after quantization · complete |
 
 ## Subsequent phases
 

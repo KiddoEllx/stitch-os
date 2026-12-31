@@ -1,5 +1,5 @@
 import type { Point, Bounds } from "./replay";
-import type { Reference, Removal } from "./reference";
+import type { ColorWidth, Reference, Removal } from "./reference";
 import { neutral, validEnhancement } from "./enhancement";
 
 export type Crop = Readonly<{
@@ -101,6 +101,15 @@ export function pickBackground(
 export function validColorLimit(limit: number) {
   return Number.isInteger(limit) && limit >= 2 && limit <= 32;
 }
+export function isColorWidth(n: number): n is ColorWidth {
+  return n === 3 || n === 5 || n === 7;
+}
+export function validCleanup({ minColorWidth, maxColors }: Reference) {
+  return (
+    minColorWidth === undefined ||
+    (maxColors !== undefined && isColorWidth(minColorWidth))
+  );
+}
 export function validSeparation({ hiddenColors, maxColors }: Reference) {
   return (
     hiddenColors === undefined ||
@@ -123,6 +132,7 @@ export function validView(image: ImageView) {
     validCrop(image, image.crop) &&
     (image.maxColors === undefined || validColorLimit(image.maxColors)) &&
     validSeparation(image) &&
+    validCleanup(image) &&
     (image.removal === undefined || validRemoval(image, image.removal)) &&
     validEnhancement(image.enhancement ?? neutral) &&
     Math.abs(image.x) <= 1e6 &&
@@ -227,6 +237,7 @@ export function resetTransform(image: ImageView): ImageView {
     removal: image.removal,
     maxColors: image.maxColors,
     hiddenColors: image.hiddenColors,
+    minColorWidth: image.minColorWidth,
     raster,
     visible,
     opacity,

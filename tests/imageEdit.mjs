@@ -50,6 +50,20 @@ export function inspectImage() {
     ];
     probe.relative = (a, b) =>
       probe.landmark(((sx + sw * a) * 1200) / w, ((sy + sh * b) * 600) / h);
+    // Count pixels that are not fully transparent in a relative rectangle.
+    probe.opaque = (a, b, c, d) => {
+      const left = Math.round(sx + sw * a),
+        top = Math.round(sy + sh * b);
+      const { data } = context.getImageData(
+        left,
+        top,
+        Math.round(sx + sw * c) - left,
+        Math.round(sy + sh * d) - top,
+      );
+      let count = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i]) count++;
+      return count;
+    };
     probe.landmark = (u, v) => {
       const px = (u * w) / 1200,
         py = (v * h) / 600;

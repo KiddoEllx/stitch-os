@@ -168,7 +168,7 @@ export default function App() {
             </div>
             <div>
               <dt>Current step</dt>
-              <dd>3.8 · Non-destructive color separation</dd>
+              <dd>3.9 · Non-destructive thin color cleanup</dd>
             </div>
             <div>
               <dt>Runtime</dt>

@@ -1,4 +1,4 @@
-use crate::{background, enhance, raster, separation::Separation};
+use crate::{background, enhance, raster, separation::Separation, thin};
 use crate::{
     export::{choose, Dialog},
     raster::{decode, preview, FILE_TOO_LARGE, MAX_FILE},
@@ -16,6 +16,7 @@ struct Preview {
     #[serde(default)]
     hidden_colors: Vec<[u8; 3]>,
     solo: Option<[u8; 3]>,
+    min_width: Option<u8>,
 }
 
 struct Masked {
@@ -48,6 +49,7 @@ fn process(
         max_colors,
         hidden_colors,
         solo,
+        min_width,
     } = params;
     if (max_colors.is_none() && (!hidden_colors.is_empty() || solo.is_some()))
         || hidden_colors.len() > 32
@@ -57,6 +59,9 @@ fn process(
     }
     if max_colors.is_some_and(|n| !(2..=32).contains(&n)) {
         return Err("Invalid color limit.");
+    }
+    if min_width.is_some_and(|n| max_colors.is_none() || !thin::valid(n)) {
+        return Err("Invalid minimum color width.");
     }
     if cache
         .as_ref()
@@ -82,7 +87,7 @@ fn process(
         });
     }
     let entry = cache.as_mut().unwrap();
-    let mut response = Vec::with_capacity(17 + 32 * 7 + entry.preview.len());
+    let mut response = Vec::with_capacity(17 + 32 * 7 + 8 + entry.preview.len());
     response.extend(entry.preview.width().to_le_bytes());
     response.extend(entry.preview.height().to_le_bytes());
     let small = entry.full.is_empty();
@@ -108,7 +113,11 @@ fn process(
     } else {
         original
     };
-    if entry.separated.as_ref().map(|s| s.limit) != max_colors {
+    if entry
+        .separated
+        .as_ref()
+        .is_some_and(|s| Some(s.limit) != max_colors || s.min_width != min_width)
+    {
         entry.separated = None;
     }
     if removal.is_none() && max_colors.is_none() {
@@ -118,7 +127,7 @@ fn process(
     let mut pixels = upstream.clone();
     if let Some(limit) = max_colors {
         if entry.separated.is_none() {
-            entry.separated = Some(Separation::build(&mut pixels, limit)?);
+            entry.separated = Some(Separation::build(&mut pixels, limit, min_width)?);
         }
         let planes = entry.separated.as_ref().unwrap();
         planes.render(&mut pixels, &hidden_colors, solo)?;
@@ -128,6 +137,10 @@ fn process(
         }
         for count in &planes.counts {
             response.extend(count.to_le_bytes());
+        }
+        if let Some(cleaned) = planes.cleaned {
+            response.extend(cleaned.changed.to_le_bytes());
+            response.extend(cleaned.left.to_le_bytes());
         }
     }
     if !small {
@@ -264,6 +277,7 @@ mod tests {
             max_colors: Some(2),
             hidden_colors: vec![],
             solo: None,
+            min_width: None,
         };
         let mut run = |params: &Preview| {
             process(&mut cache, bytes.get_ref().clone(), params.clone()).unwrap()
@@ -302,7 +316,15 @@ mod tests {
         assert_eq!(&run(&params)[8..12], &[255; 4]);
         params.hidden_colors = vec![[0; 3]];
         assert!(process(&mut cache, bytes.get_ref().clone(), params.clone()).is_err());
+        params.hidden_colors.clear();
+        params.min_width = Some(3);
+        assert!(process(&mut cache, bytes.get_ref().clone(), params.clone()).is_err());
         params.max_colors = Some(2);
+        for n in [0, 1, 4, 9, 255] {
+            params.min_width = Some(n);
+            assert!(process(&mut cache, bytes.get_ref().clone(), params.clone()).is_err());
+        }
+        params.min_width = None;
         params.hidden_colors = vec![[0; 3]; 2];
         assert!(process(&mut cache, bytes.get_ref().clone(), params).is_err());
     }
@@ -324,6 +346,7 @@ mod tests {
             max_colors: None,
             hidden_colors: vec![],
             solo: None,
+            min_width: None,
             crop: enhance::Crop {
                 left: 1,
                 top: 0,
@@ -367,6 +390,13 @@ mod tests {
         assert_eq!(&limited[20..24], &3071_u32.to_le_bytes());
         assert_eq!(&limited[24..], &first[16..]);
         params.hidden_colors = vec![[255; 3]];
+        // One row holds no 3 x 3 square, so all pixels are counted and left alone.
+        params.min_width = Some(3);
+        let (narrow, rebuilt) = run(bytes.clone(), &params);
+        assert!(!rebuilt);
+        assert_eq!(&narrow[24..32], &[0, 0, 0, 0, 255, 11, 0, 0]);
+        assert_eq!(narrow.len(), limited.len() + 8);
+        params.min_width = None;
         let (hidden, rebuilt) = run(bytes.clone(), &params);
         assert!(!rebuilt);
         assert!(hidden[24..].as_chunks::<4>().0.iter().all(|p| p[3] == 0));
@@ -381,5 +411,67 @@ mod tests {
         let (changed, rebuilt) = run(source(80), &params);
         assert!(rebuilt);
         assert_eq!(changed[8], 80);
+    }
+
+    #[test]
+    fn minimum_width_runs_before_reduction_and_reuses_the_mask() {
+        let mut bytes = Cursor::new(Vec::new());
+        // Background, a one-pixel blended edge, then an orange area.
+        RgbaImage::from_fn(3072, 8, |x, _| {
+            Rgba(match x {
+                0..1000 => [40, 80, 80, 255],
+                1000 => [54, 38, 49, 255],
+                1001..2000 => [255, 69, 0, 255],
+                _ => [95, 158, 160, 255],
+            })
+        })
+        .write_to(&mut bytes, ImageFormat::Png)
+        .unwrap();
+        let mut params = Preview {
+            crop: enhance::Crop {
+                left: 0,
+                top: 0,
+                width: 3072,
+                height: 8,
+            },
+            settings: enhance::NEUTRAL,
+            removal: Some(background::Removal {
+                x: 0,
+                y: 0,
+                mode: background::Mode::Connected,
+                tolerance: 24,
+            }),
+            max_colors: Some(3),
+            hidden_colors: vec![[255, 69, 0]],
+            solo: None,
+            min_width: None,
+        };
+        let mut cache = None;
+        let mut run = |params: &Preview| {
+            let packet = process(&mut cache, bytes.get_ref().clone(), params.clone()).unwrap();
+            let mask = cache.as_ref().unwrap().masked.as_ref().unwrap();
+            (packet, mask.pixels.as_ptr())
+        };
+        let (off, mask) = run(&params);
+        assert_eq!(off[16], 3);
+        assert_eq!(&off[26..30], &8_u32.to_le_bytes());
+        // The faint line: half of preview column 500 stays visible.
+        let line = 16 + 1 + 3 * 7 + 4 * 500 + 3;
+        assert!(off[line] > 100);
+        params.min_width = Some(3);
+        let (on, reused) = run(&params);
+        assert_eq!(reused, mask);
+        assert_eq!(on[16], 2);
+        assert_eq!(&on[23..27], &(1072 * 8_u32).to_le_bytes());
+        assert_eq!(&on[27..31], &(1000 * 8_u32).to_le_bytes());
+        assert_eq!(&on[31..39], &[8, 0, 0, 0, 0, 0, 0, 0]);
+        assert!(on[39..39 + 4 * 1000]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[3] == 0));
+        assert_eq!(run(&params).0, on);
+        params.min_width = None;
+        assert_eq!(run(&params), (off, mask));
     }
 }

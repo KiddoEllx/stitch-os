@@ -33,7 +33,7 @@ it("shows a pending probe and renders the IPC response", async () => {
   expect(invoke).toHaveBeenCalledWith("system_status");
   expect(screen.getByText(/Windows 10/)).toBeVisible();
   expect(
-    screen.getByText("3.8 · Non-destructive color separation"),
+    screen.getByText("3.9 · Non-destructive thin color cleanup"),
   ).toBeVisible();
   expect(screen.getByText("SQLite 3.40.0")).toBeVisible();
 });

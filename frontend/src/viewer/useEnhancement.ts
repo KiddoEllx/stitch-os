@@ -4,6 +4,7 @@ import { enhanced, neutral, validEnhancement } from "./enhancement";
 import {
   suspended,
   validColorLimit,
+  validCleanup,
   validSeparation,
   rgbBytes,
   validRemoval,
@@ -19,6 +20,7 @@ function parameters(image?: Reference, bypass = false, solo?: string) {
   if (
     !validEnhancement(settings) ||
     !validSeparation(image) ||
+    !validCleanup(image) ||
     (maxColors !== undefined && !validColorLimit(maxColors)) ||
     (image.removal && !validRemoval(image, image.removal))
   )
@@ -34,6 +36,7 @@ function parameters(image?: Reference, bypass = false, solo?: string) {
     max_colors: maxColors,
     hidden_colors: image.hiddenColors?.map(rgbBytes),
     solo: solo ? rgbBytes(solo) : undefined,
+    min_width: image.minColorWidth,
   });
 }
 async function preview(original: Blob, params: string, active: () => boolean) {
@@ -53,8 +56,13 @@ async function preview(original: Blob, params: string, active: () => boolean) {
     removal,
     crop,
     max_colors,
-  }: { removal?: Removal; crop: Crop; max_colors?: number } =
-    JSON.parse(params);
+    min_width,
+  }: {
+    removal?: Removal;
+    crop: Crop;
+    max_colors?: number;
+    min_width?: number;
+  } = JSON.parse(params);
   const color = (index: number) =>
     "#" +
     Array.from(new Uint8Array(packet, index, 3), (c) =>
@@ -65,6 +73,7 @@ async function preview(original: Blob, params: string, active: () => boolean) {
   let offset = removal ? 16 : 8;
   let palette: string[] | undefined;
   let counts: number[] | undefined;
+  let cleaned: Cleaned | undefined;
   if (max_colors) {
     const n = header.getUint8(offset++);
     if (n > max_colors || n > crop.width * crop.height)
@@ -82,6 +91,15 @@ async function preview(original: Blob, params: string, active: () => boolean) {
     )
       throw Error("Invalid color separation counts.");
     offset += 4 * n;
+    if (min_width) {
+      cleaned = {
+        changed: header.getUint32(offset, true),
+        left: header.getUint32(offset + 4, true),
+      };
+      if (cleaned.changed + cleaned.left > counts.reduce((a, b) => a + b, 0))
+        throw Error("Invalid color cleanup counts.");
+      offset += 8;
+    }
   }
   if (
     !w ||
@@ -100,9 +118,11 @@ async function preview(original: Blob, params: string, active: () => boolean) {
   const bitmap = await createImageBitmap(
     new ImageData(new Uint8ClampedArray(packet, offset), w, h),
   );
-  return { bitmap, sample, palette, counts };
+  return { bitmap, sample, palette, counts, cleaned };
 }
 
+// Source pixels recolored by the minimum width, and thin ones with nothing in reach.
+type Cleaned = { changed: number; left: number };
 type Frame = {
   key: string;
   area: string;
@@ -110,6 +130,7 @@ type Frame = {
   sample?: { hex: string; count: number };
   palette?: string[];
   counts?: number[];
+  cleaned?: Cleaned;
   upstream: string;
 };
 // Keep the committed result available for immediate Cancel. No derived pixels
@@ -217,6 +238,7 @@ export function useEnhancement(
     sample: current?.sample,
     palette: planes?.palette,
     counts: planes?.counts,
+    cleaned: planes?.cleaned,
     transparent: error && failed.transparent,
     bitmap: current?.bitmap ?? (last?.area === area ? last.bitmap : undefined),
     pending: !!key && !current && !error,

@@ -1,13 +1,14 @@
 import { Eye, RotateCcw } from "lucide-react";
 import { enhanced } from "./enhancement";
 import type { ImageTool } from "./ImageEditor";
-import { validColorLimit } from "./imageGeometry";
+import { isColorWidth, validColorLimit } from "./imageGeometry";
+import { colorWidths, type ColorWidth } from "./reference";
 
 export function QuantizationPanel({ tool }: { tool: ImageTool }) {
   const { draft, set, enhancement } = tool;
   const { image, mode, original } = draft;
-  const { maxColors } = image;
-  const { palette } = enhancement;
+  const { maxColors, minColorWidth } = image;
+  const { palette, cleaned } = enhancement;
   const limit = maxColors ?? 8;
   function update(next?: number) {
     set({
@@ -16,8 +17,12 @@ export function QuantizationPanel({ tool }: { tool: ImageTool }) {
         ...image,
         maxColors: next,
         hiddenColors: next ? image.hiddenColors : undefined,
+        minColorWidth: next ? minColorWidth : undefined,
       },
     });
+  }
+  function clean(next?: ColorWidth) {
+    set({ mode, image: { ...image, minColorWidth: next } });
   }
   function change(text: string) {
     const n = Number(text);
@@ -113,9 +118,54 @@ export function QuantizationPanel({ tool }: { tool: ImageTool }) {
       <button disabled={!maxColors} onClick={() => update()}>
         <RotateCcw /> Reset Color Quantization
       </button>
-      {image.hiddenColors && (
-        <p>Turning off quantization also resets color visibility.</p>
+      {(image.hiddenColors || minColorWidth) && (
+        <p>
+          Turning off quantization also resets{" "}
+          {[
+            image.hiddenColors && "color visibility",
+            minColorWidth && "minimum color width",
+          ]
+            .filter(Boolean)
+            .join(" and ")}
+          .
+        </p>
       )}
+      <h4>
+        <label htmlFor="min-color-width">Minimum color width</label>
+        <span>{minColorWidth ? "On" : "Off"}</span>
+      </h4>
+      <fieldset disabled={!maxColors || draft.colorInput !== undefined}>
+        <select
+          id="min-color-width"
+          value={minColorWidth ?? 0}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            clean(isColorWidth(n) ? n : undefined);
+          }}
+        >
+          <option value={0}>Off</option>
+          {colorWidths.map((n) => (
+            <option key={n} value={n}>
+              {n} source pixels
+            </option>
+          ))}
+        </select>
+        <p>
+          Gives color areas narrower than this the nearest wider color. This can
+          erase thin lines that belong to the artwork.
+        </p>
+        {!maxColors && <p>Turn on Limit colors first.</p>}
+      </fieldset>
+      {cleaned && (
+        <p aria-live="polite">
+          {cleaned.changed.toLocaleString()} source pixels changed ·{" "}
+          {cleaned.left.toLocaleString()} thin pixels left with no wider color
+          in reach
+        </p>
+      )}
+      <button disabled={!minColorWidth} onClick={() => clean()}>
+        <RotateCcw /> Reset Minimum Color Width
+      </button>
     </>
   );
 }

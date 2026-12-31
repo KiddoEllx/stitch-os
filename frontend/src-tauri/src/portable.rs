@@ -6,7 +6,8 @@
 //! Version 6 adds the oriented seed position, removal mode and tolerance.
 //! Version 7 adds a maximum color count. All-zero removal bytes mean Off.
 //! Version 8 adds a count and 1–32 strictly ascending hidden RGB triples.
-use crate::{enhance, raster, reference};
+//! Version 9 allows zero hidden colors and appends a minimum color width.
+use crate::{enhance, raster, reference, thin};
 use image::{GenericImageView, ImageFormat};
 
 pub const MAX: usize = 16 * 1024 * 1024;
@@ -18,7 +19,7 @@ const DENOISED: usize = 122;
 const MASKED: usize = 128;
 const QUANTIZED: usize = 129;
 const SEPARATED: usize = QUANTIZED + 1;
-pub const MAX_REQUEST: usize = MAX + SEPARATED + 3 * 32 + raster::MAX_FILE;
+pub const MAX_REQUEST: usize = MAX + SEPARATED + 3 * 32 + 1 + raster::MAX_FILE;
 const INVALID: &str = "Invalid embedded image or placement. Reopen a valid .stitchos copy.";
 
 fn checksum(header: &[u8], source: &[u8]) -> u32 {
@@ -41,12 +42,13 @@ pub fn split(data: &[u8], opening: bool) -> Result<(&[u8], Vec<u8>), String> {
         Some(5) => DENOISED,
         Some(6) => MASKED,
         Some(7) => QUANTIZED,
-        Some(8) => {
+        Some(&version @ (8 | 9)) => {
             let count = usize::from(*data.get(QUANTIZED).ok_or(INVALID)?);
-            if !(1..=32).contains(&count) {
+            let cleaned = version == 9;
+            if count > 32 || (count == 0 && !cleaned) {
                 return Err(INVALID.into());
             }
-            SEPARATED + 3 * count
+            SEPARATED + 3 * count + usize::from(cleaned)
         }
         _ => return Err("Unsupported portable project version.".into()),
     };
@@ -90,6 +92,9 @@ pub fn split(data: &[u8], opening: bool) -> Result<(&[u8], Vec<u8>), String> {
             .windows(2)
             .any(|w| w[0] >= w[1])
     {
+        return Err(INVALID.into());
+    }
+    if header[8] == 9 && !thin::valid(header[size - 1]) {
         return Err(INVALID.into());
     }
     if size >= MASKED
@@ -374,6 +379,33 @@ mod tests {
         assert!(split(&bad, false).is_err());
         bad[133..136].fill(0);
         assert!(split(&bad, false).is_err());
+        // Version 9 keeps the version 8 bytes and appends the width.
+        for hidden in [true, false] {
+            let mut input = input.clone();
+            input[8] = 9;
+            if !hidden {
+                input.splice(QUANTIZED..136, [0]);
+            }
+            let end = if hidden { 136 } else { SEPARATED };
+            input.insert(end, 5);
+            let (json, prefix) = split(&input, false).unwrap();
+            let mut saved = assemble(prefix, json.to_vec()).unwrap();
+            assert_eq!(
+                split(&saved, true).unwrap().1[QUANTIZED..=end],
+                input[QUANTIZED..=end]
+            );
+            saved[end] = 7;
+            assert!(split(&saved, true).is_err());
+            for n in [0, 1, 2, 4, 6, 8, 255] {
+                let mut bad = input.clone();
+                bad[end] = n;
+                assert!(split(&bad, false).is_err());
+            }
+            let mut bad = input.clone();
+            bad[QUANTIZED] = 33;
+            assert!(split(&bad, false).is_err());
+            assert!(split(&input[..end], false).is_err());
+        }
         input.drain(129..136);
         input[8] = 7;
         input[127] = 1;

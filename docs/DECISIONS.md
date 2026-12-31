@@ -221,3 +221,11 @@ The sequencer supported ties, but the only editor profile left them off, so ever
 New blank designs use v2. Built-in examples and existing files stay on v1, so their stitches and bytes never change without a user action. The profile is part of the source, so edits, history, recovery and saves carry it. One whole-design switch changes it as a normal revision. The viewer rolls back any edit that returns another profile. Keep strict_ties off so a segment with no room for a tie produces a visible warning instead of blocking the design. The DST encoder is unchanged and never adds ties.
 
 `workspace_version` stays 1 because the structure is the same. Older builds reject v2 files as unsupported instead of opening them without ties. Holding strength on fabric is not verified.
+
+## 047 · Minimum color width on quantized labels
+
+After Step 3.8, hiding a color could leave a faint line. Separation was correct. The source JPEG has a blended edge one pixel wide. Background removal at a moderate tolerance keeps it and quantization assigns it to an unrelated color. A higher tolerance only helps next to the background, not between two kept colors, and Phase 04 would trace such slivers as shapes.
+
+Clean the labels instead of the RGB pixels, so no new colors appear, and do it at full resolution before separation, so counts, visibility and later tracing agree. Use coverage by an N × N square instead of connected area, because a long thin line can have a large area. Take the nearest surviving color with palette order for ties, so scan order cannot change the result. Transparency blocks spreading, so colors never jump across a gap. Isolated specks stay and are counted instead of being deleted, because removing them would change transparency.
+
+Keep it Off by default, because the rule cannot tell a blended edge from a thin line in the artwork. Offer 3, 5 and 7 only. Save it in version 9, which appends one byte to the version 8 fields and allows zero hidden colors. Files without the setting keep their exact bytes. Repeat quantization on a width change instead of caching a second label plane.
