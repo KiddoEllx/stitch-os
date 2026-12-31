@@ -13,8 +13,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -23,13 +23,19 @@ jobs:
         working-directory: backend
       - run: python -m pytest -q
         working-directory: backend
+      - run: python -m ruff check app tests benchmarks
+        working-directory: backend
+      - run: python -m ruff format --check app tests benchmarks
+        working-directory: backend
 
   frontend:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # Prettier expects the committed LF line endings.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
           cache: npm
@@ -38,13 +44,19 @@ jobs:
         working-directory: frontend
       - run: npm test
         working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npx prettier --check src index.html vite.config.ts
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
 
   rust:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -54,12 +66,19 @@ jobs:
           python -m venv .venv
           .\.venv\Scripts\python.exe -m pip install -r requirements.lock
         working-directory: backend
-      - uses: actions/cache@v6
+      - id: rustc
+        shell: bash
+        run: echo "release=$(rustc -vV | sed -n 's/^release: //p')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             frontend/src-tauri/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('frontend/src-tauri/Cargo.lock') }}
+          key: cargo-${{ runner.os }}-${{ steps.rustc.outputs.release }}-${{ hashFiles('frontend/src-tauri/Cargo.lock') }}
       - run: cargo test --locked
+        working-directory: frontend/src-tauri
+      - run: cargo fmt --check
+        working-directory: frontend/src-tauri
+      - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: frontend/src-tauri
