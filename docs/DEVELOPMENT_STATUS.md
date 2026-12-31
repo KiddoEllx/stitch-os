@@ -435,6 +435,10 @@ Regression tests guard three findings during development. Ordered collections re
 | Rust | cargo fmt --check, cargo check --locked, 2 Rust tests and Clippy with warnings denied passed. Real Python restart and missing-interpreter handling exercised. |
 | Windows | The Windows 10 Tauri/WebView2 app ran. UI Automation verified both Connected badges and Retry updated the timestamp. A second run with a locked test database showed backend online and database disconnected, then recovered after unlocking and retrying. Both child shutdown messages and launcher exit were observed. |
 
+## Repository maintenance
+
+- Generated `graphify-out/` files are no longer tracked and are ignored. The unused Graphify merge attribute was removed. No application code, workflow, script or test references the directory. Local checkout paths in the README and docs were replaced with generic ones. No application behavior changed, so the test suites were not run. Earlier commits still contain the removed files.
+
 ## Known issues and unverified work
 
 - npm 10 failed during initial peer resolution. npm 11 via npm exec succeeded. npm reported zero vulnerabilities at install time and warned about ESLint 9 end of support.

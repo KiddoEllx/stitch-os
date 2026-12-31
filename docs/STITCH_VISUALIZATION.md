@@ -7,7 +7,7 @@ The Windows desktop viewer plays finalized schema 1 instructions in two dimensio
 On the prepared Windows checkout use PowerShell. For a fresh checkout follow the [installation guide](../README.md) first.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\omarh\Documents\project\stitch-os'
+Set-Location -LiteralPath 'C:\path\to\stitch-os'
 node .\scripts\desktop.mjs
 ```
 

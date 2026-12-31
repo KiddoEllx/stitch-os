@@ -7,7 +7,7 @@ STITCH OS is an offline-first Windows desktop project for embroidery design and 
 Use 64-bit PowerShell from the project root. On this prepared checkout the local tools and dependencies are already present.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\omarh\Documents\project\stitch-os'
+Set-Location -LiteralPath 'C:\path\to\stitch-os'
 node .\scripts\desktop.mjs
 ```
 
