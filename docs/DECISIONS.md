@@ -213,3 +213,11 @@ Save hidden RGB values in ascending order so a new palette order cannot hide an 
 ## 045 · Automated tests instead of GitHub Pages
 
 Remove the Pages workflow. It published the entire repository as a website without a root index page. Run the Python, frontend and Rust tests, static checks and the frontend build in separate GitHub Actions jobs for every push and pull request. Use Windows runners because Windows is the supported platform. Pin actions to commit SHAs, which need manual updates. The interactive desktop scripts remain local because they need an unlocked Windows session.
+
+## 046 · Lock stitches as a second workspace profile
+
+The sequencer supported ties, but the only editor profile left them off, so every design exported from the app had untied thread ends. Changing the `workspace-v1` options would make every existing `.stitchos` file fail, because opening compares the saved options and plan with a fresh regeneration (decision 035). Keep v1 frozen. Add `workspace-v2`, which differs only by `tie_in` and `tie_off`. A published profile never changes. A different tie length or strategy needs another profile.
+
+New blank designs use v2. Built-in examples and existing files stay on v1, so their stitches and bytes never change without a user action. The profile is part of the source, so edits, history, recovery and saves carry it. One whole-design switch changes it as a normal revision. The viewer rolls back any edit that returns another profile. Keep strict_ties off so a segment with no room for a tie produces a visible warning instead of blocking the design. The DST encoder is unchanged and never adds ties.
+
+`workspace_version` stays 1 because the structure is the same. Older builds reject v2 files as unsupported instead of opening them without ties. Holding strength on fabric is not verified.

@@ -135,7 +135,8 @@ try {
     }
     Push-Location backend
     try {
-        & .\.venv\Scripts\python.exe -c "from tests.test_phase01 import raw_records,pe; from pathlib import Path; import sys; r=raw_records(Path(sys.argv[1]).read_bytes()); print(r); assert r==[(x,0,pe.STITCH) for x in range(25,201,25)]+[(200,0,pe.END)]" "$dir\visible.dst"
+        # New blank designs tie in (5, 0) and off (195, 200) around the eight pitch stitches.
+        & .\.venv\Scripts\python.exe -c "from tests.test_phase01 import raw_records,pe; from pathlib import Path; import sys; r=raw_records(Path(sys.argv[1]).read_bytes()); print(r); assert r==[(x,0,pe.STITCH) for x in [5,0,*range(25,201,25),195,200]]+[(200,0,pe.END)]" "$dir\visible.dst"
         if ($LASTEXITCODE) { throw 'Unexpected DST movements' }
         if ($Enhance) {
             & .\.venv\Scripts\python.exe -c "from tests.test_phase01 import raw_records; from pathlib import Path; import sys; d=Path(sys.argv[1]); baseline=raw_records((d/'visible.dst').read_bytes()); assert all(raw_records((d/name).read_bytes())==baseline for name in ['enhanced.dst','restored-enhanced.dst']); print('Enhanced JPEG matched before and after restart.')" $dir

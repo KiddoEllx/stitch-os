@@ -2,6 +2,7 @@ import type {
   Bounds,
   Column,
   Point,
+  Profile,
   Replay,
   StitchSettings,
   Thread,
@@ -45,7 +46,9 @@ export type ThreadChange = {
   object_ids?: string[];
   details?: Omit<Thread, "id">;
 };
+export type ProfileChange = { profile: Profile };
 export type Change =
+  | ProfileChange
   | ThreadChange
   | PathChange
   | LayerChange

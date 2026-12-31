@@ -74,10 +74,14 @@ export interface Layer {
       | { kind: "polygon"; exterior: RunningPath; holes: RunningPath[] };
   }[];
 }
+// v1 sews without ties. v2 adds them and is the default for new blank designs.
+const profiles = ["workspace-v1", "workspace-v2"] as const;
+export type Profile = (typeof profiles)[number];
+
 export interface Preview {
   review_layers?: Layer[];
   edit_source?: {
-    profile: "workspace-v1";
+    profile: Profile;
     design: { id: string; revision: number; layers: Layer[] };
   };
   name: string;
@@ -141,7 +145,7 @@ export function indexPlan(input: Preview) {
   const ids = new Map(threads.map((t, i) => [t.id, i]));
   if (input.edit_source)
     requireValid(
-      input.edit_source.profile === "workspace-v1" &&
+      profiles.includes(input.edit_source.profile) &&
         input.edit_source.design.id === design_id &&
         input.edit_source.design.revision === revision,
     );
@@ -307,12 +311,12 @@ export function blankReplay(): Replay {
       },
     ],
   };
-  return emptyReplay({ profile: "workspace-v1", design });
+  return emptyReplay({ profile: "workspace-v2", design });
 }
 
 // An empty or fully excluded workspace keeps its source but has no export snapshot.
 export function emptyReplay(source: {
-  profile: "workspace-v1";
+  profile: Profile;
   design: {
     id: string;
     name: string;
@@ -324,7 +328,7 @@ export function emptyReplay(source: {
   const { design } = source;
   const { threads } = design.palette;
   requireValid(
-    source.profile === "workspace-v1" &&
+    profiles.includes(source.profile) &&
       Number.isSafeInteger(design.revision) &&
       !design.layers.some(
         (l) => l.visible && l.objects.some((o) => o.visible),

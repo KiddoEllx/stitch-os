@@ -65,4 +65,8 @@ it("names grouped changes by the single document transaction", () => {
   expect(
     actionName({ object_ids: ["a"], properties: {}, create_tatami: true }),
   ).toBe("Create Tatami copy");
+  expect(actionName({ profile: "workspace-v2" })).toBe("Turn on lock stitches");
+  expect(actionName({ profile: "workspace-v1" })).toBe(
+    "Turn off lock stitches",
+  );
 });

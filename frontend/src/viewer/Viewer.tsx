@@ -57,6 +57,7 @@ import {
   type Edit,
   type Change,
   type LayerChange,
+  type ProfileChange,
   type PropertyChange,
   type ThreadChange,
 } from "./selection";
@@ -72,6 +73,7 @@ import { ShapePanel } from "./ShapePanel";
 import { digitTools, fillAngle } from "./useDigitize";
 import { PointEditor } from "./DigitizeTools";
 import { LayersPanel } from "./LayersPanel";
+import { LockStitches } from "./LockStitches";
 import { ThreadsPanel } from "./ThreadsPanel";
 import { actionName, matchesSource, record, type Timeline } from "./history";
 import { HistoryControls } from "./HistoryControls";
@@ -320,6 +322,14 @@ function DocumentViewer({ initial, back }: ViewerProps) {
             throw Error(
               "Regeneration returned a mismatched design or revision.",
             );
+          if (
+            request.edit &&
+            data.replay.source!.profile !==
+              ("profile" in request.edit
+                ? request.edit.profile
+                : request.edit.source.profile)
+          )
+            throw Error("Regeneration changed the lock stitch setting.");
           const nextHistory = request.restore
             ? { ...history!, cursor: request.restore.index }
             : data.replay.source
@@ -637,8 +647,8 @@ function Player({
   busy: boolean;
   editor: Editor;
   submit: (
-    change: LayerChange | PropertyChange | ThreadChange,
-    accepted: (next: Replay) => void,
+    change: LayerChange | PropertyChange | ThreadChange | ProfileChange,
+    accepted?: (next: Replay) => void,
   ) => void;
   setInspectorDraft: (value: boolean) => void;
   pathEditor: PathEditor;
@@ -1073,6 +1083,19 @@ function Player({
                     key={JSON.stringify([r.revision, selection.ids])}
                     selection={selection}
                     disabled={busy || !!editor.draft}
+                  />
+                )}
+                {r.source && (
+                  <LockStitches
+                    r={r}
+                    readOnly={mode === "Stitches"}
+                    disabled={
+                      busy || captured || !!editor.draft || !!paths.draft
+                    }
+                    commit={(profile) => {
+                      pause();
+                      submit({ profile });
+                    }}
                   />
                 )}
                 {r.n ? (

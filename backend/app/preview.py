@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import ValidationError
 
+from app.domain.common import Revision, Value
 from app.domain.design import EmbroideryDesign, EmbroideryLayer, EmbroideryObject
 from app.domain.geometry import (
     ManualStitchPath,
@@ -24,7 +25,14 @@ from app.domain.plan import StitchPlan
 from app.domain.serialization import deserialize_project
 from app.domain.threads import EmbroideryThread, ThreadColor, ThreadPalette
 from app.engines import running_stitch, satin_stitch, tatami_fill
-from app.engines.plan_review import MAX_COMMANDS, EditSource, Outline, Target, check_plan
+from app.engines.plan_review import (
+    MAX_COMMANDS,
+    EditSource,
+    Outline,
+    Profile,
+    Target,
+    check_plan,
+)
 from app.engines.plan_review import PlanSnapshot as Preview
 from app.engines.plan_review import states as states
 from app.engines.stitch_sequence import SequenceOptions, SequenceResult, sequence
@@ -43,12 +51,23 @@ from app.transforms import PathEdit, Transform, edit_path, transformed
 
 MAX_BYTES = 12 * 1024 * 1024
 
-# The only supported editor profile. Tatami resolves phase to half the row
+# Generator settings shared by both editor profiles. Tatami resolves phase to half the row
 # spacing and distribution from the object's stagger in TatamiOptions.resolve.
 RUNNING = running_stitch.RunningOptions()
 SATIN = satin_stitch.SatinOptions()
 TATAMI = tatami_fill.TatamiOptions(maximum_stitch_length_mm=TATAMI_MAX_MM)
-SEQUENCING = SequenceOptions()
+# Files store these options and must match them on reopening. Never edit a published
+# profile. Add another one instead.
+SEQUENCING: dict[Profile, SequenceOptions] = {
+    "workspace-v1": SequenceOptions(),
+    "workspace-v2": SequenceOptions(tie_in=True, tie_off=True),
+}
+
+
+class ProfileEdit(Value):
+    source: EditSource
+    revision: Revision
+    profile: Profile
 
 
 def _paths(obj: EmbroideryObject) -> tuple[Path | ManualStitchPath, ...]:
@@ -66,7 +85,7 @@ def preview(
     result: SequenceResult | None = None,
     *,
     project_name: str | None = None,
-    editable: bool = False,
+    profile: Profile | None = None,
 ) -> Preview:
     if not plan:
         raise ValueError("No stitch plan. Choose a project with a finalized plan.")
@@ -78,7 +97,7 @@ def preview(
         revision=design.revision,
         palette=design.palette,
         plan=plan,
-        edit_source=EditSource(profile="workspace-v1", design=design) if editable else None,
+        edit_source=EditSource(profile=profile, design=design) if profile else None,
         outlines=tuple(
             Outline(
                 thread_id=obj.thread_id,
@@ -91,7 +110,7 @@ def preview(
                     filled=isinstance(obj.geometry, PolygonGeometry),
                     can_fill=True if fill_boundary(obj) else None,
                 )
-                if editable and not (layer.locked or obj.locked)
+                if profile and not (layer.locked or obj.locked)
                 else None,
             )
             for layer in design.layers
@@ -273,10 +292,23 @@ def example(kind: Literal["motif", "hole", "line"]) -> Preview:
 
 
 def regenerate(
-    edit: Transform | PathEdit | LayerEdit | PropertyEdit | ThreadEdit | EditSource,
+    edit: Transform
+    | PathEdit
+    | LayerEdit
+    | PropertyEdit
+    | ThreadEdit
+    | ProfileEdit
+    | EditSource,
 ) -> Preview | EditSource | None:
     if isinstance(edit, EditSource):
-        return _regenerated(edit.design)
+        return _regenerated(edit.design, edit.profile)
+    if isinstance(edit, ProfileEdit):
+        design = edit.source.design
+        if edit.revision != design.revision:
+            raise ValueError("Stale lock stitch edit. Check the design revision.")
+        if edit.profile == edit.source.profile:
+            return None
+        return _regenerated(design.revised(), edit.profile)
     if isinstance(edit, ThreadEdit):
         design = edit_threads(edit)
     elif isinstance(edit, PropertyEdit):
@@ -287,21 +319,21 @@ def regenerate(
         design = edit_path(edit) if isinstance(edit, PathEdit) else transformed(edit)
     if design is edit.source.design:
         return None
-    return _regenerated(design)
+    return _regenerated(design, edit.source.profile)
 
 
-def _regenerated(design: EmbroideryDesign) -> Preview | EditSource:
+def _regenerated(design: EmbroideryDesign, profile: Profile) -> Preview | EditSource:
     if not design.palette.threads or len(design.palette.threads) > 1024:
         raise ValueError("A workspace requires 1 to 1,024 threads.")
     if not any(
         obj.visible for layer in design.layers if layer.visible for obj in layer.objects
     ):
-        return EditSource(profile="workspace-v1", design=design)
-    return build_example(design)
+        return EditSource(profile=profile, design=design)
+    return build_example(design, profile)
 
 
-def build_example(design: EmbroideryDesign) -> Preview:
-    """Workspace-v1 runs every visible object at the new revision, with ties off."""
+def build_example(design: EmbroideryDesign, profile: Profile = "workspace-v1") -> Preview:
+    """Run every visible object at this revision with the profile's sequencing options."""
     results = []
     for obj in (
         obj for layer in design.layers if layer.visible for obj in layer.objects if obj.visible
@@ -327,9 +359,9 @@ def build_example(design: EmbroideryDesign) -> Preview:
                 detail = detail.replace("guides", "direction rungs").replace("guide ", "rung ")
             raise ValueError(f"{obj.name}: " + detail)
         results.append(result)
-    sequenced = sequence(design, results, options=SEQUENCING)
+    sequenced = sequence(design, results, options=SEQUENCING[profile])
     if not sequenced.plan:
         raise ValueError(
             "Sequence failed. " + "; ".join(d.message for d in sequenced.diagnostics[:3])
         )
-    return preview(design, sequenced.plan, sequenced, editable=True)
+    return preview(design, sequenced.plan, sequenced, profile=profile)

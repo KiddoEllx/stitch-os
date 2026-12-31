@@ -13,8 +13,12 @@ from app.domain.threads import ThreadPalette
 MAX_COMMANDS = 150_000
 
 
+# v1 sews without ties. v2 differs only by adding tie-ins and tie-offs.
+Profile = Literal["workspace-v1", "workspace-v2"]
+
+
 class EditSource(Value):
-    profile: Literal["workspace-v1"]
+    profile: Profile
     design: EmbroideryDesign
 
 
