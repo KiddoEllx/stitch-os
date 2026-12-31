@@ -4,11 +4,11 @@
 
 Read this checkpoint, [Step 3.8 verification](docs/DEVELOPMENT_STATUS.md#step-38-verification), the [Phase 03 roadmap](docs/DEVELOPMENT_ROADMAP.md) and [AGENTS.md](AGENTS.md). Inspect local changes, including untracked files. **Wait for the user's development prompt.** Step 3.9 needs separate authorization. The roadmap lists work through 3.8.
 
-## Local work to preserve
+## Saved work and local evidence
 
 STITCH OS 0.1.0 is a general-purpose offline Windows workspace for embroidery design, digitizing and production. Phase 03 Step 3.8 adds non-destructive color separation. Windows tests use isolated profiles. Preserve user recovery drafts.
 
-Branch `main` at `2a00ccb` has unstaged changes and untracked implementation files. Preserve the entire checkout, user data and ignored evidence. Key paths include [React editor](frontend/src/viewer/), [Rust processing and tests](frontend/src-tauri/src/separation.rs), [portable format](frontend/src-tauri/src/portable.rs), [Python workspace](backend/app/workspace.py), [frontend tests](frontend/src/viewer/test/) and [Windows checks](tests/separate.mjs). Follow [architecture](docs/ARCHITECTURE.md) and [decision 044](docs/DECISIONS.md#044--reference-color-visibility-and-temporary-solo).
+The implementation through Step 3.8 is committed and pushed to `main` (`b4953ec`). Preserve user data and the ignored `.tools` evidence, which exists only on the Windows machine. Key paths include [React editor](frontend/src/viewer/), [Rust processing and tests](frontend/src-tauri/src/separation.rs), [portable format](frontend/src-tauri/src/portable.rs), [Python workspace](backend/app/workspace.py), [frontend tests](frontend/src/viewer/test/) and [Windows checks](tests/separate.mjs). Follow [architecture](docs/ARCHITECTURE.md) and [decision 044](docs/DECISIONS.md#044--reference-color-visibility-and-temporary-solo).
 
 ## Invariants
 
@@ -19,8 +19,9 @@ Branch `main` at `2a00ccb` has unstaged changes and untracked implementation fil
 
 ## Last recorded checks
 
-Verified 2026-12-31. See [README](README.md) and the [detailed record](docs/DEVELOPMENT_STATUS.md#step-38-verification). Clippy and Rust tests reran after a test iterator fix.
+Verified 2026-12-31 for Step 3.8. See [README](README.md) and the [detailed record](docs/DEVELOPMENT_STATUS.md#step-38-verification).
 
-- `npm.cmd test -- --maxWorkers=1` (138 total, 31 focused), `npm.cmd run lint`, `npm.cmd run typecheck`, `prettier --check` and `npm.cmd run build`.
-- `node scripts/desktop.mjs cargo` with `fmt --check`, locked check/test/build (25 tests) and Clippy with warnings denied. Ruff lint/format and `pytest -q tests/test_workspace.py` (4 only).
-- [Windows evidence](.tools/reference-506e380640714fb197c6c0527a6cd0e6/) from `.\tests\reference.ps1 -Quantize` includes three clean shutdowns. At the pixel limit, bilateral, removal and quantization took 8.81 s cold and 729 ms median warm in development. Ten count changes repeated neither denoising nor masking. Discarded native work can delay the next decode. Release performance and physical sew-out remain unverified.
+- All 33 focused frontend tests, TypeScript, ESLint, Prettier and the production build passed. The last recorded full frontend run (138 tests) belongs to Step 3.7.
+- All 27 Rust tests, `cargo fmt`, locked check, development build and Clippy with warnings denied passed. Ruff lint/format and `pytest -q tests/test_workspace.py` (4 only) passed.
+- [Windows evidence](.tools/reference-00b6e7cad2bf43f6b8068edbef6f4d89/) from `.\tests\reference.ps1 -Separate` on `82f65ea`: exit 0, three passing stages with clean shutdowns. At the pixel limit, bilateral, removal and quantization took 8.56 s cold in development. Ten visibility changes took 583 ms median and repeated no denoising, masking or quantization.
+- Open: a faint line remains along the bottom edge of a hidden color in `separation-hidden.png`. The cause is unconfirmed and the three-point check does not cover it. Discarded native work can delay the next decode. Release performance and physical sew-out remain unverified.
