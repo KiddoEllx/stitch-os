@@ -85,7 +85,7 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 ## Automated tests on GitHub
 
-- [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. Its first Windows run passed 495 Python, 140 frontend and 27 Rust tests. Lint, formatting, type checks, builds and native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+- [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
 ## Step 3.8 verification
 

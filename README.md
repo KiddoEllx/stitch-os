@@ -79,7 +79,7 @@ The default database is `%LOCALAPPDATA%\StitchOS\runtime.sqlite3`. Optional envi
 
 ## Run checks
 
-GitHub runs the Python, frontend and Rust tests on Windows for every push and pull request. See [the workflow](.github/workflows/tests.yml). Run the other checks below locally.
+GitHub runs the Python, frontend and Rust tests, static checks and frontend build on Windows for every push and pull request. See [the workflow](.github/workflows/tests.yml). Run the interactive desktop scripts below locally.
 
 For the geometry and stitch engine suites and optional benchmarks, run the following from the root. The locked Python dependencies include Windows binary wheels for NumPy and Shapely with GEOS. Existing Step 1.2 checkouts should run the first command once.
 

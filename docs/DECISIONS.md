@@ -212,4 +212,4 @@ Save hidden RGB values in ascending order so a new palette order cannot hide an 
 
 ## 045 · Automated tests instead of GitHub Pages
 
-Remove the Pages workflow. It published the entire repository as a website without a root index page. Run Pytest, Vitest and the Rust tests in separate GitHub Actions jobs for every push and pull request. Use Windows runners because Windows is the supported platform. Lint, formatting, type checks, builds and the interactive desktop scripts remain local checks.
+Remove the Pages workflow. It published the entire repository as a website without a root index page. Run the Python, frontend and Rust tests, static checks and the frontend build in separate GitHub Actions jobs for every push and pull request. Use Windows runners because Windows is the supported platform. Pin actions to commit SHAs, which need manual updates. The interactive desktop scripts remain local because they need an unlocked Windows session.
