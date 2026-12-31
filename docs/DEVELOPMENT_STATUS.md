@@ -83,6 +83,10 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 | frontend tooling | Vitest 4.1.12, Testing Library React 16.3.3, jest-dom 6.9.1, jsdom 27.4.0, ESLint 9.39.5, Prettier 3.10.3. |
 | frontend/src-tauri | Tauri 2.13.1, tauri-build 2.8.1, Serde 1.0.230, serde_json 1.0.157, ureq 3.6.1, image 0.25.10 (PNG, JPEG), crc32fast 1.5.6. See Cargo.lock. |
 
+## Automated tests on GitHub
+
+- [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+
 ## Step 3.8 verification
 
 - The Step 3.7 checkout and roadmap had no later implementation. Step 3.8 adds reference visibility only. No embroidery objects, thread assignments, region segmentation or generated stitches are created.

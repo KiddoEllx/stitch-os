@@ -209,3 +209,7 @@ Use [weighted median cut](STITCH_VISUALIZATION.md#color-quantization) with 32,76
 Separate the full-resolution quantized crop by exact RGB before display reduction. Store one palette index per pixel, reserving 255 for transparent pixels. A visible pixel belongs to exactly one layer. Combining all layers reproduces the quantized crop, including partial alpha. Counts measure pixels with nonzero alpha. Cached indices and counts never enter projects or history.
 
 Save hidden RGB values in ascending order so a new palette order cannot hide an unrelated color. Preserve absent choices until the next visibility edit. Clearing quantization clears separation. Solo overrides visibility only in the current preview. Applying while Solo is active commits the eye choices. Version 8 adds one count byte and three bytes per hidden color. An empty selection of hidden colors needs no format upgrade.
+
+## 045 · Automated tests instead of GitHub Pages
+
+Remove the Pages workflow. It published the entire repository as a website without a root index page. Run the Python, frontend and Rust tests, static checks and the frontend build in separate GitHub Actions jobs for every push and pull request. Use Windows runners because Windows is the supported platform. Pin actions to commit SHAs, which need manual updates. The interactive desktop scripts remain local because they need an unlocked Windows session.
