@@ -20,6 +20,18 @@ import {
   X,
 } from "lucide-react";
 import { Surface } from "./Surface";
+import { referenceKey } from "./reference";
+import { useReference, type CommitReference } from "./useReference";
+import { spaceError } from "./portable";
+import { ImportReference, ReferencePanel } from "./ReferencePanel";
+import {
+  ImageEditor,
+  previewImage,
+  type ImageDraft,
+  type ImageTool,
+} from "./ImageEditor";
+import { view } from "./imageGeometry";
+import { useEnhancement } from "./useEnhancement";
 import type { ViewMode } from "./outlines";
 import {
   InspectorPanel,
@@ -35,7 +47,7 @@ import {
   togglePlay,
   type Replay,
 } from "./replay";
-import { load, type Input, type Loaded, type NativeInput } from "./load";
+import { load, type Input, type NativeInput } from "./load";
 import { ProjectFiles, type DocumentState } from "./projectFiles";
 import { useProjectActions } from "./ProjectActions";
 import {
@@ -106,11 +118,13 @@ function DocumentViewer({ initial, back }: ViewerProps) {
   const [draft, preview] = useState<Draft | null>(null);
   const [drawing, draw] = useState<Drawing | null>(null);
   const [inspectorDraft, setInspectorDraft] = useState(false);
+  const [imageDraft, setImageDraft] = useState<ImageDraft>();
   const history = current?.history;
   const actions = useProjectActions({
     current,
     back,
-    draft: !!drawing || inspectorDraft || !!draft,
+    draft: !!drawing || inspectorDraft || !!draft || !!imageDraft,
+    imageEditing: !!imageDraft,
     busy: !!request,
     exporting,
     open: openNative,
@@ -118,7 +132,14 @@ function DocumentViewer({ initial, back }: ViewerProps) {
     saved: (state, filename) => {
       const saved = state.history!.entries[state.history!.cursor]!.source;
       setCurrent((prev) =>
-        prev?.files === state.files ? { ...prev, filename, saved } : prev,
+        prev?.files === state.files
+          ? {
+              ...prev,
+              filename,
+              saved,
+              savedReference: referenceKey(state.embedded),
+            }
+          : prev,
       );
     },
   });
@@ -208,9 +229,23 @@ function DocumentViewer({ initial, back }: ViewerProps) {
       exporting ||
       draft ||
       drawing ||
-      inspectorDraft
+      inspectorDraft ||
+      imageDraft
     )
       return;
+    if (history && entry.source === history.entries[history.cursor]?.source) {
+      setError("");
+      setCurrent((prev) =>
+        prev?.history === history
+          ? {
+              ...prev,
+              embedded: entry.embedded,
+              history: { ...history, cursor: index },
+            }
+          : prev,
+      );
+      return;
+    }
     restoring.current = true;
     setError("");
     setRequest({
@@ -247,8 +282,11 @@ function DocumentViewer({ initial, back }: ViewerProps) {
           request.restore?.source,
         );
       })
-      .then((data) => {
-        if (obsolete()) return;
+      .then(async (data) => {
+        if (obsolete()) {
+          data?.embedded?.raster.bitmap.close();
+          return;
+        }
         if (
           request.restore &&
           (!data?.replay.source ||
@@ -262,6 +300,16 @@ function DocumentViewer({ initial, back }: ViewerProps) {
           );
         }
         if (data) {
+          const embedded = request.restore
+            ? history!.entries[request.restore.index]?.embedded
+            : request.edit
+              ? history?.entries[history.cursor]?.embedded
+              : data.embedded;
+          if (request.edit && embedded) {
+            const message = await spaceError(data, embedded);
+            if (obsolete()) return;
+            if (message) throw Error(message);
+          }
           if (
             request.edit &&
             (!data.replay.source ||
@@ -282,6 +330,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
                       ? "New design"
                       : "Opened design"),
                   request.edit ? history : undefined,
+                  embedded,
                 )
               : undefined;
           request.accepted?.(data.replay);
@@ -295,11 +344,15 @@ function DocumentViewer({ initial, back }: ViewerProps) {
               ...data,
               files,
               saved,
+              savedReference: native?.recover
+                ? undefined
+                : referenceKey(embedded),
               id: request.id,
               history: nextHistory,
             });
             preview(null);
             setInspectorDraft(false);
+            setImageDraft(undefined);
             if (history)
               void current?.files
                 .close(!!request.discard)
@@ -311,6 +364,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
                     ...prev,
                     replay: data.replay,
                     snapshot: data.snapshot,
+                    embedded,
                     history: nextHistory,
                   }
                 : prev,
@@ -365,6 +419,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
     !actions.leaving &&
     !draft &&
     !drawing &&
+    !imageDraft &&
     !inspectorDraft;
   const review = () => setExporting(true);
   useCommands({ export: canExport && review });
@@ -471,7 +526,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
           label="Inspector"
           aria-pressed={!!current && inspector.open}
           aria-expanded={!!current && inspector.open}
-          disabled={!current}
+          disabled={!current || !!imageDraft}
           onClick={inspector.toggle}
         >
           <PanelRight />
@@ -504,6 +559,32 @@ function DocumentViewer({ initial, back }: ViewerProps) {
         <Player
           key={current.id}
           data={current}
+          imageDraft={imageDraft}
+          setImageDraft={setImageDraft}
+          commitReference={(embedded, name) => {
+            if (
+              !history ||
+              busy ||
+              actions.leaving ||
+              exporting ||
+              actions.dialog
+            )
+              return;
+            setCurrent((prev) =>
+              prev?.history === history
+                ? {
+                    ...prev,
+                    embedded,
+                    history: record(
+                      history.entries[history.cursor]!.source,
+                      name,
+                      history,
+                      embedded,
+                    ),
+                  }
+                : prev,
+            );
+          }}
           history={history}
           restore={restore}
           inspectorDraft={inspectorDraft}
@@ -531,6 +612,9 @@ function DocumentViewer({ initial, back }: ViewerProps) {
 
 function Player({
   data,
+  imageDraft,
+  setImageDraft,
+  commitReference,
   history,
   restore,
   inspectorDraft,
@@ -542,7 +626,10 @@ function Player({
   pathEditor,
   pending,
 }: {
-  data: Loaded;
+  data: DocumentState;
+  imageDraft?: ImageDraft;
+  setImageDraft: (image: ImageDraft | undefined) => void;
+  commitReference: CommitReference;
   history?: Timeline;
   restore: (index: number, accepted: (next: Replay) => void) => void;
   inspectorDraft: boolean;
@@ -567,8 +654,39 @@ function Player({
   const [speed, setSpeed] = useState(100);
   const [tab, setTab] = useState<InspectorTab>("Inspector");
   const [captured, setCaptured] = useState(false);
+  const reference = useReference(
+    data,
+    commitReference,
+    busy || captured || inspectorDraft || !!editor.draft || !!pathEditor.draft,
+  );
+  const enhancement = useEnhancement(
+    reference.image,
+    previewImage(imageDraft),
+    imageDraft?.bypass,
+    imageDraft?.solo,
+  );
+  const done = () => setImageDraft(undefined);
+  function cancelImage() {
+    reference.cancel();
+    done();
+  }
+  const imageTool: ImageTool | undefined = imageDraft
+    ? {
+        draft: imageDraft,
+        enhancement,
+        blocked: busy || captured || reference.loading,
+        cancel: cancelImage,
+        set: (next) => {
+          reference.clearError();
+          setImageDraft(next);
+        },
+      }
+    : undefined;
+  useDismiss("draft", !!imageTool && !busy, cancelImage);
   const [result, setResult] = useState<{ key: string; message: string }>();
-  const [mode, setMode] = useState<ViewMode>(r.n ? "Stitches" : "Both");
+  const [mode, setMode] = useState<ViewMode>(
+    r.n && !data.embedded ? "Stitches" : "Both",
+  );
   const designOnly = mode === "Design outlines";
   const pause = () =>
     setPlayback((prev) => (prev.playing ? { ...prev, playing: false } : prev));
@@ -669,7 +787,8 @@ function Player({
       selection.ids[0],
     );
   }
-  const paused = designOnly || !!editor.draft || !!paths.draft || !r.n;
+  const paused =
+    designOnly || !!imageTool || !!editor.draft || !!paths.draft || !r.n;
   function changeMode(next: ViewMode) {
     if (next === "Stitches" && (selection.active || paths.tool))
       activate("Pan");
@@ -707,7 +826,8 @@ function Player({
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
   }, [playing, r, speed, busy]);
-  const ready = !busy && !captured && !inspectorDraft && !editor.draft;
+  const ready =
+    !busy && !imageTool && !captured && !inspectorDraft && !editor.draft;
   const editable = ready && mode !== "Stitches" && !!r.source;
   const digit = paths.digit;
   const point = digit.rungs ? digit.rung >= 0 : !!digit.focusNode;
@@ -811,13 +931,40 @@ function Player({
         onLostPointerCapture={() => setCaptured(false)}
       >
         <Surface
+          imageTool={imageTool}
+          reference={imageDraft?.image ?? reference.image}
+          processed={imageDraft?.original ? undefined : enhancement.bitmap}
+          importControl={
+            r.source &&
+            !imageTool && (
+              <ImportReference
+                session={reference}
+                disabled={
+                  busy ||
+                  captured ||
+                  inspectorDraft ||
+                  !!editor.draft ||
+                  !!paths.draft
+                }
+                accepted={() => {
+                  pause();
+                  if (mode === "Stitches") changeMode("Both");
+                  setTab("Inspector");
+                  if (!inspector.open) inspector.toggle();
+                }}
+              />
+            )
+          }
           history={
             history && (
               <HistoryControls
                 history={history}
                 disabled={
                   busy ||
-                  mode === "Stitches" ||
+                  !!imageTool ||
+                  (mode === "Stitches" &&
+                    !data.embedded &&
+                    !history.entries.some((e) => e.embedded)) ||
                   captured ||
                   !!editor.draft ||
                   !!paths.draft ||
@@ -838,9 +985,16 @@ function Player({
           busy={busy || inspectorDraft}
           pending={pending}
         />
-        {inspector.open && (
-          <InspectorPanel layout={inspector} tab={tab} setTab={setTab}>
-            {tab === "Threads" ? (
+        {(inspector.open || imageTool) && (
+          <InspectorPanel
+            layout={inspector}
+            tab={tab}
+            setTab={setTab}
+            locked={!!imageTool}
+          >
+            {imageTool ? (
+              <ImageEditor tool={imageTool} session={reference} done={done} />
+            ) : tab === "Threads" ? (
               <ThreadsPanel
                 key={String(mode === "Stitches")}
                 r={r}
@@ -889,6 +1043,21 @@ function Player({
               />
             ) : (
               <>
+                <ReferencePanel
+                  session={reference}
+                  enhancement={enhancement}
+                  begin={() => {
+                    if (!reference.image) return;
+                    pause();
+                    reference.clearError();
+                    setImageDraft({
+                      image: view(reference.image),
+                      mode: "Crop",
+                    });
+                  }}
+                  disabled={busy || captured || !!editor.draft || !!paths.draft}
+                  stitchesOnly={mode === "Stitches"}
+                />
                 {paths.digit.tool && (
                   <PointEditor digit={paths.digit} busy={busy || captured} />
                 )}

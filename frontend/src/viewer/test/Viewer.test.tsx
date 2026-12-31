@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { webcrypto } from "node:crypto";
 import { invoke } from "@tauri-apps/api/core";
 import {
   cleanup,
@@ -222,7 +223,9 @@ it("keeps the last good design on cancellation, stale results or failed import",
   await screen.findByRole("heading", { name: "Sample" });
   select();
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
-  fireEvent.click(button("Cancel"));
+  fireEvent.click(
+    within(screen.getByRole("status")).getByRole("button", { name: "Cancel" }),
+  );
   expect(vi.mocked(load).mock.calls[1]![1].aborted).toBe(true);
   await act(async () => resolve(hole));
   expect(cursor()).toHaveValue(57);
@@ -247,27 +250,24 @@ it("seeks via the keyboard, ignores fields, retains cursor on visibility changes
   await screen.findByRole("heading", { name: "Sample" });
   select();
   await screen.findByRole("heading", { name: "Hole" });
-  expect(button("End")).toBeDisabled();
+  const timeline = within(view.container.querySelector("footer")!);
+  const visibility = within(screen.getByRole("group", { name: "Visibility" }));
+  const header = within(view.container.querySelector("header")!);
+  expect(timeline.getByRole("button", { name: "End" })).toBeDisabled();
   fireEvent.change(cursor(), { target: { value: 20 } });
   fireEvent.keyDown(cursor(), { key: "ArrowRight" });
   expect(cursor()).toHaveValue(20);
   fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
   expect(cursor()).toHaveValue(23);
-  fireEvent.click(button("Previous command"));
-  for (const label of [
-    "Travel",
-    "Points",
-    "Events",
-    "Grid",
-    "Light surface",
-    "Inspector",
-  ])
-    fireEvent.click(button(label));
+  fireEvent.click(timeline.getByRole("button", { name: "Previous command" }));
+  for (const name of ["Travel", "Points", "Events", "Grid", "Light surface"])
+    fireEvent.click(visibility.getByRole("button", { name }));
+  fireEvent.click(header.getByRole("button", { name: "Inspector" }));
   expect(cursor()).toHaveValue(22);
   fireEvent.keyDown(document.body, { key: "Home" });
-  expect(button("Start")).toBeDisabled();
-  fireEvent.click(button("Play"));
-  expect(button("Pause")).toBeEnabled();
+  expect(timeline.getByRole("button", { name: "Start" })).toBeDisabled();
+  fireEvent.click(timeline.getByRole("button", { name: "Play" }));
+  expect(timeline.getByRole("button", { name: "Pause" })).toBeEnabled();
   view.unmount();
   expect(cancel).toHaveBeenCalledWith(93);
   expect(disconnect).toHaveBeenCalled();
@@ -324,7 +324,7 @@ it("pauses in Design outlines, keeps complete geometry at partial playback and e
     "true",
   );
   fireEvent.change(cursor(), { target: { value: 9 } });
-  fireEvent.click(button("Highlight A (A)"));
+  fireEvent.click(inspectorButton("Highlight A (A)"));
   fireEvent.click(visibility.getByRole("button", { name: "Travel" }));
   fireEvent.click(timeline.getByRole("button", { name: "Play" }));
   fireEvent.click(view.getByRole("button", { name: "Design outlines" }));
@@ -365,7 +365,10 @@ it("pauses in Design outlines, keeps complete geometry at partial playback and e
     "aria-pressed",
     "true",
   );
-  expect(button("Highlight A (A)")).toHaveAttribute("aria-pressed", "true");
+  expect(inspectorButton("Highlight A (A)")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(container.querySelector("canvas")).toBe(canvas);
   expect(load).toHaveBeenCalledTimes(1);
 });
@@ -395,6 +398,10 @@ function mockSurface() {
   const setTransform = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     clearRect: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    transform: vi.fn(),
+    drawImage: vi.fn(),
     setTransform,
     moveTo: vi.fn(),
     lineTo: vi.fn(),
@@ -438,13 +445,193 @@ async function openEditor() {
   canvas.setPointerCapture = vi.fn();
   canvas.hasPointerCapture = () => false;
   expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
-  fireEvent.click(button("Both"));
-  fireEvent.click(button("Select"));
+  fireEvent.click(
+    within(screen.getByLabelText("Canvas view")).getByRole("button", {
+      name: "Both",
+    }),
+  );
+  fireEvent.click(
+    within(screen.getByLabelText("Canvas tool")).getByRole("button", {
+      name: "Select",
+    }),
+  );
   return canvas;
 }
 
+function mockRaster() {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("ImageData", class {});
+  const bitmap = vi.fn();
+  vi.stubGlobal("createImageBitmap", bitmap);
+  const packet = new ArrayBuffer(25);
+  new Uint32Array(packet, 0, 4).set([1200, 600, 2, 1]);
+  return { bitmap, packet };
+}
+
+it("fits a session reference in millimeters and preserves it across cancel and failed replacement", async () => {
+  const canvas = await openEditor();
+  const { bitmap, packet } = mockRaster();
+  const close = vi.fn();
+  bitmap.mockResolvedValueOnce({ close });
+  vi.mocked(invoke).mockResolvedValueOnce(packet);
+  const pick = () =>
+    fireEvent.click(screen.getByText("Import Reference Image"));
+  pick();
+  expect(await screen.findByText("1200 × 600 px")).toBeVisible();
+  const width = () => screen.getByLabelText("Reference Width (mm)");
+  fireEvent.change(width(), { target: { value: "60" } });
+  fireEvent.blur(width());
+  expect(screen.getByText("Height 30 mm")).toBeVisible();
+  fireEvent.change(width(), { target: { value: "0" } });
+  fireEvent.blur(width());
+  expect(width()).toHaveValue(60);
+  const ctx = (canvas as HTMLCanvasElement).getContext("2d")!;
+  expect(ctx.drawImage).toHaveBeenCalled();
+  vi.mocked(invoke).mockResolvedValueOnce(new ArrayBuffer(0));
+  pick();
+  await screen.findByText("Import Reference Image");
+  vi.mocked(invoke).mockRejectedValueOnce("Choose a still PNG or JPEG.");
+  pick();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a still");
+  expect(width()).toHaveValue(60);
+  expect(close).not.toHaveBeenCalled();
+  const replacement = vi.fn();
+  bitmap.mockResolvedValueOnce({ close: replacement });
+  vi.mocked(invoke).mockResolvedValueOnce(packet);
+  pick();
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByLabelText("Remove reference"));
+  expect(replacement).toHaveBeenCalledOnce();
+  expect(screen.queryByText("Reference image")).toBeNull();
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(document.querySelector(".unsaved")).toBeNull();
+});
+
+it("embeds explicitly and restores placement, visibility and removal without regenerating", async () => {
+  await openEditor();
+  const { bitmap, packet } = mockRaster();
+  const close = vi.fn();
+  bitmap.mockResolvedValueOnce({ close, width: 2, height: 1 });
+  vi.mocked(invoke).mockResolvedValueOnce(packet);
+  fireEvent.click(screen.getByText("Import Reference Image"));
+  const embed = await screen.findByLabelText("Embed in project");
+  expect(embed).not.toBeChecked();
+  expect(screen.getByText(/GPS location, even when hidden/)).toBeVisible();
+  vi.mocked(invoke).mockResolvedValueOnce(
+    new TextEncoder().encode("3335").buffer,
+  );
+  fireEvent.click(embed);
+  await screen.findByText("Unsaved");
+  expect(embed).toBeChecked();
+  const width = () => screen.getByLabelText("Reference Width (mm)");
+  fireEvent.change(width(), { target: { value: "60" } });
+  fireEvent.blur(width());
+  fireEvent.click(screen.getByLabelText("Hide reference"));
+  fireEvent.click(screen.getByLabelText("Remove reference"));
+  expect(screen.queryByLabelText("Embed in project")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Undo Remove reference"));
+  expect(screen.getByLabelText("Show reference")).toBeVisible();
+  expect(width()).toHaveValue(60);
+  fireEvent.click(screen.getByLabelText("Undo Change reference"));
+  expect(screen.getByLabelText("Hide reference")).toBeVisible();
+  fireEvent.click(screen.getByLabelText("Undo Change reference"));
+  expect(width()).toHaveValue(100);
+  fireEvent.click(screen.getByLabelText("Undo Embed reference"));
+  expect(screen.queryByText("Unsaved")).toBeNull();
+  fireEvent.click(screen.getByLabelText("Redo Embed reference"));
+  expect(screen.getByLabelText("Embed in project")).toBeChecked();
+  expect(load).toHaveBeenCalledOnce();
+  expect(close).not.toHaveBeenCalled();
+});
+
+it("isolates an image draft, cancels invalid crops and commits exactly one undoable edit", async () => {
+  const canvas = await openEditor();
+  const { bitmap, packet } = mockRaster();
+  bitmap.mockResolvedValueOnce({ close: vi.fn(), width: 2, height: 1 });
+  vi.mocked(invoke).mockResolvedValueOnce(packet);
+  fireEvent.click(screen.getByText("Import Reference Image"));
+  const width = await screen.findByLabelText("Reference Width (mm)");
+  fireEvent.change(width, { target: { value: "60" } });
+  fireEvent.blur(width);
+  vi.mocked(invoke).mockResolvedValueOnce(
+    new TextEncoder().encode("3335").buffer,
+  );
+  fireEvent.click(screen.getByLabelText("Embed in project"));
+  await screen.findByLabelText("Undo Embed reference");
+  const start = () => fireEvent.click(screen.getByText("Edit Image"));
+  start();
+  expect(screen.getByLabelText("Zoom area")).toBeDisabled();
+  expect(screen.getByLabelText("Save")).toBeDisabled();
+  expect(screen.queryByText("Pen")).toBeNull();
+  const change = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  change("Crop X (px)", "200");
+  expect(screen.getByText("Apply")).toBeDisabled();
+  fireEvent.keyDown(screen.getByLabelText("Crop X (px)"), { key: "Escape" });
+  expect(screen.getByLabelText("Reference Width (mm)")).toHaveValue(60);
+  start();
+  change("Crop X (px)", "200");
+  change("Crop width (px)", "1000");
+  expect(screen.getByLabelText("Image center X (mm)")).toHaveValue(5);
+  expect(screen.getByLabelText("Image width (mm)")).toHaveValue(50);
+  fireEvent.click(screen.getByLabelText("Rotate +90°"));
+  expect(screen.getByText("30 × 50 mm")).toBeVisible();
+  fireEvent.click(screen.getByText("Flip horizontal"));
+  fireEvent.click(screen.getByText("Apply"));
+  expect(await screen.findByLabelText("Reference Width (mm)")).toHaveValue(50);
+  fireEvent.click(screen.getByLabelText("Undo Edit image"));
+  expect(screen.getByLabelText("Reference Width (mm)")).toHaveValue(60);
+  expect(screen.getByLabelText("Undo Embed reference")).toBeEnabled();
+  fireEvent.click(screen.getByLabelText("Redo Edit image"));
+  start();
+  expect(screen.getByLabelText("Rotation (degrees)")).toHaveValue(90);
+  expect(screen.getByText("Flip horizontal")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  fireEvent.click(screen.getByText("Reset Crop"));
+  fireEvent.keyDown(canvas, { key: "Escape" });
+  expect(screen.getByLabelText("Reference Width (mm)")).toHaveValue(50);
+  expect(load).toHaveBeenCalledOnce();
+});
+
+it("releases the old bitmap and a late replacement after switching documents", async () => {
+  await openEditor();
+  const { bitmap, packet } = mockRaster();
+  const close = vi.fn(),
+    late = vi.fn();
+  let finish!: (value: unknown) => void;
+  bitmap.mockResolvedValueOnce({ close }).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  vi.mocked(invoke).mockResolvedValueOnce(packet).mockResolvedValueOnce(packet);
+  fireEvent.click(screen.getByText("Import Reference Image"));
+  await screen.findByText("1200 × 600 px");
+  fireEvent.click(screen.getByText("Import Reference Image"));
+  await waitFor(() => expect(bitmap).toHaveBeenCalledTimes(2));
+  vi.mocked(load).mockResolvedValueOnce(hole);
+  select();
+  await screen.findByLabelText("Hole stitch preview");
+  expect(close).toHaveBeenCalledOnce();
+  await act(async () => finish({ close: late }));
+  expect(late).toHaveBeenCalledOnce();
+  expect(screen.queryByText("1200 × 600 px")).toBeNull();
+});
+
 const tab = (name: string) =>
-  fireEvent.click(screen.getByRole("tab", { name }));
+  fireEvent.click(
+    within(screen.getByLabelText("Inspector sections")).getByRole("tab", {
+      name,
+    }),
+  );
+const inspectorButton = (name: string) =>
+  within(screen.getByLabelText("Stitch inspector")).getByRole("button", {
+    name,
+  });
+const viewButton = (name: string) =>
+  within(screen.getByLabelText("Canvas view")).getByRole("button", { name });
 function layered(revision = initial.replay.revision) {
   const data = editable(revision);
   const obj = {
@@ -471,7 +658,7 @@ async function openLayers(data = layered()) {
   canvas.hasPointerCapture = () => false;
   tab("Layers");
   expect(screen.queryByText("New layer")).toBeNull();
-  fireEvent.click(button("Both"));
+  fireEvent.click(viewButton("Both"));
   return canvas;
 }
 
@@ -1037,7 +1224,9 @@ it("holds local property drafts, cancels and restores settings on failed or stal
   const object = data.replay.source!.design.layers[0]!.objects[0]!;
   object.parameters.stitch_length_mm = 2.5;
   await openLayers(data);
-  fireEvent.click(button("Select Outline"));
+  const header = within(document.querySelector("header")!);
+  const exportButton = () => header.getByRole("button", { name: "Export DST" });
+  fireEvent.click(inspectorButton("Select Outline"));
   tab("Properties");
   const length = screen.getByLabelText("Stitch length (mm)");
   const set = (value: string) =>
@@ -1045,29 +1234,29 @@ it("holds local property drafts, cancels and restores settings on failed or stal
   set("0");
   expect(screen.getByRole("alert")).toHaveTextContent("positive");
   expect(length).toHaveAttribute("aria-invalid", "true");
-  expect(button("Apply")).toBeDisabled();
-  expect(button("Export DST")).toBeDisabled();
+  expect(inspectorButton("Apply")).toBeDisabled();
+  expect(exportButton()).toBeDisabled();
   set("2");
-  fireEvent.click(button("Cancel"));
+  fireEvent.click(inspectorButton("Cancel"));
   expect(length).toHaveValue(2.5);
-  expect(button("Export DST")).toBeEnabled();
+  expect(exportButton()).toBeEnabled();
   set("2");
   set("2.5");
-  expect(button("Apply")).toBeDisabled();
+  expect(inspectorButton("Apply")).toBeDisabled();
   expect(load).toHaveBeenCalledTimes(1);
   vi.mocked(load)
     .mockRejectedValueOnce(Error("Cannot generate"))
     .mockResolvedValueOnce(data);
   for (const message of [/Cannot generate/, /mismatched design/]) {
     set("2");
-    fireEvent.click(button("Apply"));
-    expect(button("Export DST")).toBeDisabled();
+    fireEvent.click(inspectorButton("Apply"));
+    expect(exportButton()).toBeDisabled();
     await screen.findByText(message);
     expect(length).toHaveValue(2.5);
-    expect(button("Export DST")).toBeEnabled();
+    expect(exportButton()).toBeEnabled();
   }
   expect(screen.queryByText("Unsaved")).toBeNull();
-  fireEvent.click(button("Stitches"));
+  fireEvent.click(viewButton("Stitches"));
   expect(screen.getByText(/Stitches is read-only/)).toBeVisible();
   expect(screen.queryByLabelText("Stitch type")).toBeNull();
 });
@@ -1088,15 +1277,15 @@ it("patches only changed shared fields on mixed layer selection", async () => {
     },
   });
   await openLayers(data);
-  fireEvent.click(button("Select Other"));
-  fireEvent.click(button("Select Outline"), { shiftKey: true });
+  fireEvent.click(inspectorButton("Select Other"));
+  fireEvent.click(inspectorButton("Select Outline"), { shiftKey: true });
   tab("Properties");
   expect(screen.getByLabelText("Stitch type")).toHaveDisplayValue("Mixed");
   const length = screen.getByLabelText("Stitch length (mm)");
   expect(length).toHaveAttribute("placeholder", "Mixed");
   fireEvent.change(length, { target: { value: "1.5" } });
   vi.mocked(load).mockResolvedValueOnce(null);
-  fireEvent.click(button("Apply"));
+  fireEvent.click(inspectorButton("Apply"));
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
   expect(vi.mocked(load).mock.calls[1]![2]).toEqual({
     source: data.replay.source,

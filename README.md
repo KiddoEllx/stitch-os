@@ -19,6 +19,8 @@ Click **Open Stitch Viewer** for the generated Zellige star. Use **Both** or **D
 
 Choose **Keyboard Shortcuts** or press **F1** to [search the keyboard reference](docs/STITCH_VISUALIZATION.md#keyboard-shortcuts). Focus the canvas for V (Select), N (Edit Nodes), P (Pen) and F (Fit). Ctrl+Shift+E opens DST review.
 
+In a blank or editable design, choose **Import Reference Image** to [trace a local PNG or JPEG](docs/STITCH_VISUALIZATION.md#raster-reference). In **Both** or **Design outlines**, choose [Edit Image](docs/STITCH_VISUALIZATION.md#edit-image) in the Inspector to crop, move, resize, rotate or flip it. Use [Enhance](docs/STITCH_VISUALIZATION.md#enhance-a-reference) to adjust brightness, contrast, saturation, gamma and sharpness. Apply before tracing with **Pen**. Images default to **Session only**. **Embed in project** includes the entire original in projects and recovery copies, including cropped-out content and metadata such as GPS location, even when hidden.
+
 Autosave keeps committed changes in `%LOCALAPPDATA%\app.stitchos.desktop\Recovery`. On restart choose **Recover** for an unsaved copy, **Later** to defer, or **Discard** to delete that draft. Save recovered work explicitly. See [file format and recovery](docs/STITCH_VISUALIZATION.md#editable-projects-and-recovery).
 
 Choose **Export DST** to review the entire finalized plan. Inspect the jump trimming warnings, save the optional thread sheet separately, then use **Save DST** and choose a local .dst destination. See the [profile and sample commands](docs/DST_EXPORT.md) before using exported data.
@@ -144,6 +146,22 @@ For the [Phase 02 editor audit](docs/PHASE_02_E2E_REPORT.md), run the following 
 ```
 
 This runs the locked suites and static checks, then drives the desktop with a fresh Tauri identifier, SQLite databases and recovery storage. `-NativeOnly` skips the suites and static checks. The runner prints the new `.tools\phase02-<GUID>` evidence directory. The matching disposable WebView2 profile and recovery directory are under `%LOCALAPPDATA%\app.stitchos.phase02-<GUID>`. It writes local test exports only.
+
+For Step 3.1 run `.\tests\reference.ps1` in the same Windows environment. The script creates a transparent logo and an oriented JPEG, drives the native picker and Pen, compares output bytes and independently decodes the DST. See `.tools\reference-<GUID>\trace-both.png` and `reference\viewer.json` in the printed evidence directory. The isolated profile is `%LOCALAPPDATA%\app.stitchos.reference-<GUID>`.
+
+Run `.\tests\reference.ps1 -Portable` for Step 3.2. This also checks embedding, the combined file limit, moving projects to a second disposable directory, removing the generated source images, reopening in a fresh profile and recovering a hidden reference after restart. Both evidence directories are printed. The first contains `embed\viewer.json` and `boundary\viewer.json`. The second contains `portable\viewer.json` with ordinary Save and Open timings, `logo-moved.png`, `photo-moved.png` and `draft\viewer.json`. No user projects are required.
+
+Run `.\tests\reference.ps1 -Transform` for Step 3.3. This repeats the trace, exercises image gestures, checks landmarks against the design camera, compares exports and restarts to verify recovery and reopening. See `crop-both.png`, `transformed-both.png`, `jpeg-reopened.png`, `imageedit\viewer.json` and `imagerecover\viewer.json` in the printed directory.
+
+For Step 3.4, choose [Edit Image → Enhance](docs/STITCH_VISUALIZATION.md#enhance-a-reference) and toggle **Show Original** to compare colors at the current placement. Run `.\tests\reference.ps1 -Enhance` separately to check the cropped EXIF JPEG, saved settings, recovery, original bytes and embroidery outputs. See `original-both.png`, `enhanced-both.png`, `enhance\viewer.json` and `enhancerecover\viewer.json` in the printed evidence directory.
+
+Run `.\tests\reference.ps1 -Separate` for Step 3.8. Compare `separation-all.png`, `separation-hidden.png` and `separation-solo.png` for [Color Separation](docs/STITCH_VISUALIZATION.md#color-separation). The printed evidence directory includes visibility timings in `separate\viewer.json` and recovery, export and format checks in `separaterecover\viewer.json`.
+
+Run `.\tests\reference.ps1 -Quantize` for Step 3.7. [Color Quantization](docs/STITCH_VISUALIZATION.md#color-quantization) starts Off. Compare `colors-before.png` and `colors-after.png` in the printed directory. See `quantize\viewer.json` for latency and denoise and mask call counts, and `quantizerecover\viewer.json` for recovery and export checks.
+
+Run `.\tests\reference.ps1 -Background` for Step 3.6. In [Edit Image > Background Removal](docs/STITCH_VISUALIZATION.md#background-removal), pick a background pixel and compare Connected with All Matching. The printed evidence directory contains `connected.png`, `all-matching.png`, timings and denoise counts in `background\viewer.json` and recovery results in `backgroundrecover\viewer.json`.
+
+Run `.\tests\reference.ps1 -Noise` for Step 3.5. In [Edit Image → Enhance → Noise Reduction](docs/STITCH_VISUALIZATION.md#noise-reduction), choose Edge-preserving for grain or Median for specks. Compare `noise-before.png` and `noise-after.png` in the printed directory. See `noise\viewer.json` for timings at the pixel limit and `noiserecover\viewer.json` for recovery and export checks.
 
 To smoke-test manually, launch the app, verify the version and both connections, retry and check the new timestamp. Close the window and look for the backend shutdown message. To exercise a database error, run with a directory as the database path in a fresh shell.
 

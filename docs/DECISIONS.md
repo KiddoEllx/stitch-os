@@ -161,3 +161,51 @@ Rust owns user-selected destinations, the exact bytes last read or written, and 
 ## 036 · Keyboard dispatch
 
 Keep shortcuts inside the active WebView. Match `KeyboardEvent.key` so letters follow the displayed layout. Check overlapping bindings across focus and selection contexts when loading the registry. Accept only one mounted owner per command. Resolve Escape through the active interaction stack, with native dialogs and local field edits taking precedence. Leave handled events to their existing owner. The Windows host defines no application menu accelerators or global hotkeys. Future menus must share the same dispatch path to avoid duplicate execution.
+
+## 037 · Session raster references
+
+Use Rust `image` 0.25.10 (MIT or Apache-2.0; Rust 1.88+, checked with 1.101) with only PNG and JPEG enabled. The locked additions offer permissive MIT or Apache-2.0 terms. This reuses the locked PNG codec and keeps file selection and bounded decoding in a single native task. Decode by content and apply orientation once before downsampling. Sending raw preview pixels avoids a second metadata interpretation in WebView2. Keep the original bytes in a separate immutable Blob for the active session. Explicit millimeter width sets scale independently of file or monitor DPI. Image changes affect only view state. The document and machine formats stay unchanged.
+
+## 038 · Portable reference images
+
+Keep embedding opt-in because original image metadata can disclose location. Use a fixed 52-byte versioned prefix, the original bytes and the existing version 1 workspace. This keeps the size calculation exact, avoids base64 expansion and preserves existing image-free files. Rust validates the asset before opening or writing, including hidden references. The already locked `crc32fast` 1.5.6 (MIT or Apache-2.0, Rust 1.63+) provides accidental corruption detection. This checksum provides no authentication. Recovery uses the same representation.
+
+Use the immutable original's SHA-256 identity plus placement and visibility to compare the reference against the saved state. Share original Blobs and display bitmaps across history states. Bound retained asset and source bytes together, with a separate preview budget large enough for two full-size previews during replacement. Release unreachable bitmaps on eviction, branching and close. A session-only image remains local to the viewer. It cannot enter durable snapshots through an embroidery edit.
+
+## 039 · Reversible image editing
+
+Use integer crop edges in the EXIF-oriented source, independent physical dimensions, visible center, local reflection flags, angle and aspect lock. This keeps cropping independent of preview resolution and permits restoring hidden source areas at the current scale and rotation. Keep transform drafts out of history and autosave until Apply. Reset Crop restores the source extent; Reset Transform restores the default placement of the current crop.
+
+Use version 3 only when parameters exceed version 2's representation. Its 28 extra bytes are covered by the CRC and the combined size limit. Retaining version 2 for ordinary placements preserves compatibility and avoids shrinking the available space in existing projects. A reader that only understands version 2 must reject version 3. Cropping is reversible and cannot redact private data.
+
+## 040 · Source-resolution reference enhancement
+
+Keep color and sharpening operations in Rust, separate from the window, file codec, HTTP and embroidery engines. Compute the cropped source once per render with a three-row buffer. A clipped, alpha-weighted 3 × 3 box keeps sharpening local and independent of zoom; area averaging with premultiplied colors prevents invisible pixels from coloring a reduced preview. Preserve normalized floating-point values through the final display conversion. Neutral views bypass the operation.
+
+Store only the five binary64 settings in an additional 40 bytes when an embedded reference uses enhancement. Version 4 covers these bytes with the existing CRC and size check. Versions 2 and 3 retain their layout. Derive previews on demand instead of storing bitmap copies in history, snapshots or recovery. Show Original is temporary editor state.
+
+## 041 · Noise reduction before enhancement
+
+Filter the immutable oriented crop before tone and sharpening. The [two 3 × 3 filters](STITCH_VISUALIZATION.md#noise-reduction) share a three-row source window. Alpha weights prevent hidden colors from bleeding across edges. Zero strength follows the exact previous processing path. A temporary comparison can reuse the draft and one additional bounded preview.
+
+Version 5 extends version 4 by two checksum-protected bytes for method and whole-percent strength. Preserve a selected method at 0% so it reopens as chosen. Off needs no extra fields. Only committed settings participate in history, dirty tracking, file size checks and recovery.
+
+The first 8,388,608-pixel Windows run took tens of seconds per filtered preview. Use Cargo optimization level 2 for the application package in development, keeping debug assertions on. This costs development build time and can complicate stepping through optimized code. Dependency profiles, release settings, processing limits and output precision stay unchanged.
+
+## 042 · Background removal from processed source pixels
+
+Store the EXIF-oriented seed coordinates so crop changes can suspend and restore a pick and upstream edits can change its sampled color. Match against one RGBA8 seed after sharpening. Four-way traversal marks pixels transparent when queued, so every pixel enters the stack at most once. All Matching uses one scan. Apply the mask before display reduction.
+
+Keep a single native cache entry under the image processing lock. Compare source bytes, crop and upstream settings exactly. This trades memory for reuse during repicks, tolerance edits and mode changes. Mask a private copy so a new pick can sample a previously removed pixel. Persist only the point, mode and tolerance in six checksum-protected bytes beyond version 5. Resetting removal lets the writer select the earliest compatible format again.
+
+## 043 · Color quantization after masking
+
+Build the palette from full-resolution RGBA8 after removal. Retain one masked crop alongside the existing unmasked pixels. Count changes can reuse both stages. Quantize a temporary copy so edits never alter the picker input or accumulate color loss. Only the limit travels in history and version 7. The palette and output pixels are derived on demand.
+
+Use [weighted median cut](STITCH_VISUALIZATION.md#color-quantization) with 32,768 bins. A separate exact check preserves crops already within budget. When over budget, binning can merge near colors and return fewer colors than requested. Integer weights and exact weighted sums make the palette independent of scan order. Use full 8-bit distances for final mapping and omit dithering.
+
+## 044 · Reference color visibility and temporary Solo
+
+Separate the full-resolution quantized crop by exact RGB before display reduction. Store one palette index per pixel, reserving 255 for transparent pixels. A visible pixel belongs to exactly one layer. Combining all layers reproduces the quantized crop, including partial alpha. Counts measure pixels with nonzero alpha. Cached indices and counts never enter projects or history.
+
+Save hidden RGB values in ascending order so a new palette order cannot hide an unrelated color. Preserve absent choices until the next visibility edit. Clearing quantization clears separation. Solo overrides visibility only in the current preview. Applying while Solo is active commits the eye choices. Version 8 adds one count byte and three bytes per hidden color. An empty selection of hidden colors needs no format upgrade.

@@ -2,19 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Loaded } from "./load";
 import type { Timeline } from "./history";
 import type { Edit } from "./selection";
+import { portableSnapshot, snapshot } from "./portable";
+import type { Reference } from "./reference";
 
 export type DocumentState = Loaded & {
   id: number;
   files: ProjectFiles;
   history?: Timeline;
   saved?: Edit["source"];
+  savedReference?: string;
 };
-
-function snapshot(data: Loaded) {
-  return data.snapshot.byteLength
-    ? data.snapshot.slice(0)
-    : new TextEncoder().encode(JSON.stringify(data.replay.source));
-}
 
 // One queue per document. Capture bytes at enqueue time; never consult the
 // current selection, active path or mutable history cursor in a queued write.
@@ -25,6 +22,7 @@ export class ProjectFiles {
   private timer?: number;
   private first?: number;
   private latest?: Loaded;
+  private referenceDraft = false;
 
   constructor(id: string = crypto.randomUUID()) {
     this.id = id;
@@ -43,7 +41,13 @@ export class ProjectFiles {
     return invoke<void>("release_project", { id: this.id, retire, discard });
   }
 
-  private write(bytes: ArrayBuffer | Uint8Array, mode: "save" | "as" | "auto") {
+  private async write(
+    bytes: ArrayBuffer | Uint8Array,
+    mode: "save" | "as" | "auto",
+    embedded?: Reference,
+  ) {
+    if (embedded) bytes = await portableSnapshot(bytes, embedded);
+    if (this.closed) return null;
     return invoke<string | null>("write_project", bytes, {
       headers: { "x-document": this.id, "x-mode": mode },
     });
@@ -51,12 +55,14 @@ export class ProjectFiles {
 
   save(data: Loaded, saveAs: boolean, warn: (message: string) => void) {
     const bytes = snapshot(data);
+    const image = data.embedded;
     return this.enqueue(async () => {
       if (this.closed) return null;
-      const filename = await this.write(bytes, saveAs ? "as" : "save");
+      const filename = await this.write(bytes, saveAs ? "as" : "save", image);
       if (!filename || this.closed) return null;
       if (this.latest === data) {
         this.cancel();
+        this.referenceDraft = false;
         // A cleanup failure cannot roll back a successful Save As binding.
         await this.release(false, true).catch((reason) =>
           warn(`Project saved. ${String(reason)}`),
@@ -66,12 +72,27 @@ export class ProjectFiles {
     });
   }
 
-  observe(data: Loaded, dirty: boolean, error: (message: string) => void) {
+  observe(
+    data: Loaded & Pick<DocumentState, "savedReference">,
+    dirty: boolean,
+    error: (message: string) => void,
+  ) {
     if (this.closed) return;
     this.latest = data;
     window.clearTimeout(this.timer);
     if (!dirty) {
       this.first = undefined;
+      // Undo may restore a saved image or drop a previously autosaved image.
+      if (this.referenceDraft) {
+        void this.enqueue(async () => {
+          if (this.closed || this.latest !== data || !this.referenceDraft)
+            return;
+          await this.release(false, true);
+          this.referenceDraft = false;
+        }).catch((reason) => {
+          if (!this.closed) error(`Recovery cleanup failed. ${String(reason)}`);
+        });
+      }
       return;
     }
     this.first ??= Date.now();
@@ -81,7 +102,9 @@ export class ProjectFiles {
         const bytes = snapshot(data);
         void this.enqueue(async () => {
           if (this.closed || this.latest !== data) return;
-          await this.write(bytes, "auto");
+          // Set before awaiting I/O: Undo may queue cleanup during the write.
+          this.referenceDraft ||= !!(data.embedded || data.savedReference);
+          await this.write(bytes, "auto", data.embedded);
         }).catch((reason) => {
           if (!this.closed) error(`Autosave failed. ${String(reason)}`);
         });

@@ -56,10 +56,12 @@ if ($dialog -eq [IntPtr]::Zero) { throw 'Missing native Save As' }
 $button = 2
 if (!$Cancel) {
     $root = (Resolve-Path -LiteralPath $Evidence).Path
-    $audit = (Split-Path -Leaf $root) -match '^phase02-[a-f0-9]{32}$'
+    $reference = (Split-Path -Leaf $root) -match '^reference-[a-f0-9]{32}$'
+    $audit = $reference -or (Split-Path -Leaf $root) -match '^phase02-[a-f0-9]{32}$'
     $allowed = @('.dst','.txt')
     if ($audit) { $allowed += '.stitchos' }
     if ($Open) { $allowed = @('.stitchos','.json') }
+    if ($Open -and $reference) { $allowed += @('.png','.jpg') }
     if ((Split-Path -Parent $root) -ne (Join-Path $PWD '.tools') -or
         (!$audit -and ($Open -or (Split-Path -Leaf $root) -notlike 'phase01-*')) -or
         $Name -ne [IO.Path]::GetFileName($Name) -or $Name.Contains(':') -or
@@ -78,6 +80,7 @@ if (!$Cancel) {
     $button = 1
     Start-Sleep -Milliseconds 250
 }
+if ($Open -and $reference) { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
 if (![StitchSave]::PostMessage([StitchSave]::GetDlgItem($dialog,$button),245,[IntPtr]::Zero,[IntPtr]::Zero)) {
     throw 'Cannot invoke native dialog button'
 }

@@ -1,6 +1,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { blankReplay, type Replay } from "./replay";
 import type { Edit } from "./selection";
+import type { Reference } from "./reference";
+import { unpackProject } from "./portable";
 
 export type NativeInput = { id: string; recover: boolean };
 export type Input = "blank" | "motif" | "hole" | "line" | File | NativeInput;
@@ -9,6 +11,7 @@ export interface Loaded {
   input: Input;
   snapshot: ArrayBuffer;
   filename?: string;
+  embedded?: Reference;
 }
 
 export async function load(
@@ -49,22 +52,27 @@ export async function load(
   const start = performance.now();
   let filename: string | undefined;
   let response: ArrayBuffer;
+  let embedded: Reference | undefined;
   if (native && !edit && !restore) {
     const result = await invoke<ArrayBuffer>("open_project", input);
     if (!result.byteLength) return null;
     const end = new Uint8Array(result).indexOf(10);
     if (end < 0) throw Error("Incomplete project response.");
     filename = new TextDecoder().decode(result.slice(0, end)) || undefined;
-    response = result.slice(end + 1);
+    signal.throwIfAborted();
+    ({ response, embedded } = await unpackProject(result.slice(end + 1)));
   } else {
     response = await invoke<ArrayBuffer>("stitch_preview", bytes, {
       headers: { "x-preview-kind": kind },
     });
   }
   const roundTripMs = performance.now() - start;
-  signal.throwIfAborted();
+  if (signal.aborted) {
+    embedded?.raster.bitmap.close();
+    signal.throwIfAborted();
+  }
   if (edit && !response.byteLength) return null;
-  return new Promise((resolve, reject) => {
+  return new Promise<Loaded>((resolve, reject) => {
     const worker = new Worker(new URL("./preview.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -93,6 +101,7 @@ export async function load(
           input,
           snapshot: data.snapshot,
           filename,
+          embedded,
         });
       }
     };
@@ -101,5 +110,8 @@ export async function load(
       reject(Error("Cannot read preview. Try reopening the project."));
     };
     worker.postMessage(response, [response]);
+  }).catch((err: unknown) => {
+    embedded?.raster.bitmap.close();
+    throw err;
   });
 }

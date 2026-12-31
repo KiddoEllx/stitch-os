@@ -68,6 +68,96 @@ Cursor **k** counts applied commands. At zero the needle is at the initial posit
 
 The inspector reports movement spans, including the initial position. For example, the 20 × 10 mm rectangle has a 20 × 9 mm movement span because the outer rows are inset 0.5 mm. Coordinates are absolute millimeters with X right and Y up. Displayed measurements round to three decimals. Zoom is relative to Fit. The grid and scale express model units without claiming physical monitor calibration.
 
+## Raster reference
+
+1. Open a blank or editable design on Windows. Choose **Import Reference Image** and select one local still PNG or JPEG. The Inspector shows the oriented pixel dimensions. Import switches Stitches to Both. The control is unavailable for read-only schema 1 projects.
+2. The image starts at (0, 0) mm, 100 mm wide and 65% opacity. Enter **Center X**, **Center Y** or **Width** in millimeters. Enter or leaving the field applies a valid number. Escape reverts the field. Centers allow ±1,000,000 mm and width allows 0.001 to 1,000,000 mm. Height follows the oriented aspect ratio. For example, 1,200 × 600 px at 60 mm spans 60 × 30 mm. File DPI does not set the physical size.
+3. In **Design outlines** and **Both**, Fit includes the visible image, even on a blank canvas. A fitted camera follows placement changes. Zoom or pan to keep a manual camera while adjusting the reference. Y increases upward. **Reset placement** restores center and width. **Hide** preserves the image and placement; **Show** reveals it again. Stitches view always omits the image.
+4. Trace with **Pen**. For a 20 mm line, turn on 5 mm grid snapping, set the Running length to 2.5 mm, click (−10, 0) and (10, 0), then **Finish open**. With ties off this gives eight sewn movements. Hide or remove the reference, save the project and choose **Export DST**.
+
+**Session only** is the default. A successful replacement resets the image controls. Canceling or failing an import keeps the previous image. Session-only changes stay outside history and persistence. Reimport after reopening. A reference cannot enable export on a blank design.
+
+**Limits.** The encoded file may be at most 8 MiB, with at most 8,388,608 decoded pixels and 8,192 px per side. Larger inputs must be resized or re-exported. The display copy uses RGBA8, up to 1,536 px per side and 9 MiB of pixel data. This bound excludes original bytes, full-resolution decoding, orientation, IPC copies and graphics resources. Transparency is retained. The preview is for tracing; embedded color profiles are not used for color matching. Animated PNG and other formats require exporting one still frame. The importer checks the content and expects a complete terminal PNG IEND or JPEG EOI.
+
+### Edit Image
+
+In **Design outlines** or **Both**, choose **Edit Image** in the Inspector. The preview pauses playback and takes over canvas editing. Wheel zoom, Fit and panning remain available. Drag outside the image or middle-drag to pan. Fit includes all four transformed corners. A hidden reference is temporarily shown during editing.
+
+- **Crop**: drag an edge or square corner, or set X, Y, width and height in whole source pixels after EXIF orientation. X starts at the left and Y at the top. The crop must have positive area and lie inside the original. You can change two fields in either order; Apply waits for valid input. Drag back toward the dashed source boundary or choose **Reset Crop** to reveal pixels without shifting retained landmarks.
+- **Transform**: drag inside to move, or enter the visible center in design millimeters. Round handles resize from the opposite anchor. Numeric dimensions resize around the center. **Lock aspect ratio** starts on; unlock to change each dimension independently. Relocking preserves the current proportions.
+- Rotation is counterclockwise for positive degrees. The ±90° buttons turn around the visible center. Flips mirror along the image's own horizontal or vertical direction before rotation. **Reset Transform** keeps the crop, centers it at (0, 0), restores 100 mm width and the crop's natural ratio, locks proportions and clears rotation and flips.
+- **Apply** accepts the preview in one step. **Cancel** or Escape discards it. Embedded edits support Undo and Redo. Session-only edits stay outside the project. The original file and stitch plan stay unchanged.
+
+Example: start with 1,200 × 600 px at (0, 0), 60 × 30 mm. Set crop X to 200 and width to 1,000. The result is 50 × 30 mm at (5, 0), with the right edge still at X = 30 mm. A 90° turn gives 30 × 50 mm world bounds.
+
+### Enhance a reference
+
+In **Edit Image → Enhance**, use the sliders or enter numeric values. Each curved arrow resets its own setting. **Reset Enhancements** resets all five while retaining crop, size, placement, rotation, reflections and opacity. Drag on the canvas to pan in Enhance. Toggle **Show Original** for a temporary comparison at the same placement and zoom. Returning to another mode or changing a value ends the comparison. Apply saves the chosen settings even if Show Original is on.
+
+The editor waits for a valid preview before enabling Apply. If processing fails, retry, reset or cancel. Escape and Cancel discard the whole draft. A single Apply includes all changes across Crop, Transform and Enhance. The session-only and embedded rules below still apply.
+
+Processing starts with [noise reduction](#noise-reduction) on the oriented crop. The five adjustments then use normalized sRGB channels in the following order.
+
+| Control | Range | Default | Operation |
+| --- | --- | --- | --- |
+| Brightness | −1 to 1 | 0 | Add the offset to each channel |
+| Contrast | 0 to 2 | 1 | Multiply the difference from 0.5, then add 0.5 |
+| Saturation | 0 to 2 | 1 | Gray + saturation × (channel − gray), with gray = 0.2126 R + 0.7152 G + 0.0722 B |
+| Gamma | 0.25 to 4 | 1 | Clamp to [0,1], then raise to 1/gamma |
+| Sharpness | 0 to 2 | 0 | Add sharpness × (channel − local blur) |
+
+The blur uses a **3 × 3 box in source pixels**, including the center and excluding samples outside the crop. Each channel is weighted by alpha and divided by summed alpha. Fully transparent pixels contribute no color. Alpha stays unchanged at source resolution. The final channels are clamped; rounding occurs at RGBA8 output. Previews integrate pixel area with alpha weighting when reduced. The neutral path reuses the original display bitmap. Live rendering can take longer for large sources; zooming does not change the operation.
+
+### Noise reduction
+
+In **Both** or **Design outlines**, choose **Edit Image → Enhance → Noise Reduction**. Start with **Off** or choose **Edge-preserving** for grain and **Median** for isolated specks. **Median can erase fine details**, including thin lines. The slider and number field set Strength in whole percentages from 0 to 100. Selecting a filter starts at 50%. Switching between filters keeps the strength.
+
+**Bypass Noise Reduction** temporarily hides only the filter. **Show Original** bypasses noise reduction, the five adjustments, background removal, quantization and separation. Both comparisons keep the same framing and leave Apply tied to the selected settings. **Reset Noise Reduction** returns to Off. **Reset Enhancements** leaves noise reduction intact. Cancel or Escape discards the draft.
+
+Both filters use a 3 × 3 window in oriented source pixels clipped to the crop, including the center. Edge-preserving uses a bilateral Gaussian with spatial σ = 1 pixel and range σ = 25 on the 0–255 scale of root-mean-square RGB distance. All channels share the same weight. Median takes the weighted median of each channel, averaging adjacent values at an exact half-weight tie. Both weight by alpha, exclude fully transparent neighbors and leave transparent centers unchanged. Strength mixes filtered RGB with input RGB linearly before brightness, contrast, saturation, gamma and sharpness. Alpha is unchanged. Off and 0% skip filtering. Zoom and display scaling never affect this computation.
+
+### Background removal
+
+In **Both** or **Design outlines**, open **Edit Image → Background Removal**. Removal starts Off. Click a visible background pixel to start Connected at tolerance 0. Pick again to replace the seed. The swatch, oriented source coordinates and count refer to full-resolution pixels. This panel shows the crop at full opacity over a checkerboard. Leaving the panel restores the reference opacity. Use the wheel to zoom and middle-drag to pan.
+
+- **Connected** follows matching pixels up, down, left and right. It preserves enclosed areas and excludes diagonal-only paths.
+- **All Matching** searches the entire crop and **can erase interior details**.
+- **Tolerance** accepts integers from 0 to 255 via the slider or number field. A pixel matches when the largest absolute difference from the picked red, green or blue channel is at most the tolerance. Zero means an exact RGB match. Transparent pixels cannot be picked and block traversal. Partially transparent pixels qualify. Only the removed pixels' alpha changes to zero.
+
+The seed is sampled after noise reduction and all five enhancements, before masking, preview reduction and placement. Upstream edits resample the same point. Cropping it out suspends removal until the point returns or you repick. **Show Original** bypasses all pixel edits. **Reset Background Removal** clears only the pick and removal settings. Apply confirms the selected settings even during comparison. Cancel or Escape discards the draft. Embedding always retains the entire original, including removed areas.
+
+### Color quantization
+
+In **Design outlines** or **Both**, open **Edit Image → Color Quantization**. Turn on **Limit colors** and set **Maximum colors** with the slider or number field. The range is 2–32 whole colors, starting at 8. **Reducing colors may merge subtle details.** The output count and ordered swatches show the colors actually used at source resolution. Hover over a swatch for its hex value. A transparent crop has zero output colors.
+
+Compare the result at full opacity on the checkerboard. **Show Original** temporarily hides all pixel edits. **Reset Color Quantization** clears only this limit and returns the control to Off. Apply confirms one embedded change. Cancel or Escape discards the draft. Session-only references stay outside saved projects.
+
+The full EXIF-oriented crop passes through denoising, the five adjustments and optional background removal before quantization. Picking and matching always use the unmasked, unquantized crop. Display reduction, transforms and opacity come last. Zoom and display size cannot change the palette. Display resampling can mix colors at edges.
+
+1. Skip alpha-zero pixels, keeping their RGBA untouched. Count exact visible RGB triples up to the limit plus one. If they fit, return the original pixels and their sorted visible palette.
+2. Otherwise accumulate a 32 × 32 × 32 histogram from the upper five bits of each sRGB byte. Each visible pixel adds its alpha byte to the bin weight and alpha times each original eight-bit channel to unsigned 64-bit sums.
+3. Start with all occupied bins. Choose the group maximizing total weight times its longest channel range in bin coordinates. Ties prefer the first group, then R, G, B for equal axis ranges. Sort by that axis then lexicographic RGB bin key. Cut after the first bin reaching half the weight, moving the cut back one bin if necessary to keep both groups nonempty. Replace the group with its lower then upper halves. Stop at the limit or when all groups are single bins.
+4. Divide each group's channel sums by its weight, rounding to nearest with exact halves up. Map each visible RGB to the closest representative by summed squared eight-bit sRGB differences. Ties prefer the lexicographically smallest RGB. Preserve every alpha byte. No dithering is applied. Report unique, used RGB triples in ascending lexicographic order.
+
+### Color separation
+
+In **Design outlines** or **Both**, open **Edit Image → Color Separation**. If color quantization is Off, choose **Set up Color Quantization**, enable **Limit colors**, then return to Color Separation. All colors start visible.
+
+- Each row shows a swatch, hex RGB, source pixel count and percentage of the visible crop before separation. Partial alpha counts as one pixel. Fully transparent pixels, including the removed background, belong to no row.
+- Use the eye buttons to hide or show colors in the reference. Hidden pixels appear transparent on the checkerboard. Hiding every color is allowed. **Reset Color Separation** restores all colors and leaves the quantization limit intact.
+- **Solo** previews just one color, including a hidden one. Press it again to return to the visibility choices. **Show Original** bypasses all pixel edits. **Apply** saves only the eye settings, even while comparing. Cancel or Escape discards the draft.
+- Visibility follows exact RGB values. If processing changes the palette, new colors are visible. Absent hidden colors remain remembered until you edit visibility again, reset separation or switch off quantization.
+
+The layers are parts of the reference image. They leave embroidery objects, threads and stitches unchanged. Session-only settings last for the session. Embed the reference to keep visibility in saved projects and recovery.
+
+### Portable reference images
+
+Check **Embed in project** in the Inspector to carry the original image with the embroidery. The image, crop, transform, enhancement, removal, quantization and color visibility settings, opacity and visibility travel together on Save, Save As and recovery. **Embedding preserves cropped-out pixels and original metadata, potentially including GPS coordinates**, even when hidden. Share embedded projects only when it is appropriate to share the entire original. Neither the thread sheet nor DST contains a reference.
+
+Embedding, changing the placement, hiding, showing, replacing and removing an embedded reference are undoable project changes. Projects with embedded images reopen in **Both**. Importing a replacement while embedded keeps embedding enabled. Uncheck **Embed in project** to retain the current image for this session and exclude it on the next save. Remove clears the image. Neither action modifies an external source file or copies already saved elsewhere. A recovered document starts unsaved and asks for its own destination.
+
+The total limit is **16,777,216 bytes**. The editor measures the actual UTF-8 embroidery serialization and adds the exact [versioned header](#file-format) size and original file length before embedding, replacing or expanding the header. If space runs out, the editor keeps the previous state and reports required and available bytes. The session-only option explicitly accepts the proposed image without embedding. A design edit that would exceed the combined limit rolls back; switch to Session only before retrying. No image is recompressed to make it fit.
+
 ## Selection and transforms
 
 Open a built-in example or finish a new path and choose **Design outlines** or **Both**, then **Select**. **Stitches** remains view-only. Imported schema 1 plans lack the settings required for regeneration. You can inspect their source and export their original valid plans.
@@ -163,23 +253,44 @@ Use snapping for Pen anchors, shape endpoints, node anchors, moving selections a
 
 In **Design outlines** or **Both**, use **Undo** (Ctrl+Z) and **Redo** (Ctrl+Y or Ctrl+Shift+Z). Each button names the action it will reverse or repeat. Open **History** to see the current state marked with a dot and choose any retained earlier or later state. The panel lists the original state first while it is retained. Escape or a click outside closes the panel. Text fields keep their native shortcuts. Finish or cancel drafts and close export review before navigating.
 
-Each successful document transaction adds one entry, including a whole drag or a multi-object Apply. Selecting, highlighting, moving the camera and playing stitches leave the history unchanged. Navigation pauses playback and rebuilds the plan. A failed restore leaves the current design and history intact. Only a successful new edit after undo replaces later states. Blank or fully hidden states have no export until a plan is available again.
+Each successful document transaction adds one entry, including a whole drag or a multi-object Apply. Selecting, highlighting, moving the camera and playing stitches leave the history unchanged. Navigation pauses playback and rebuilds the plan when the embroidery source changes. Reference-only history reuses the same replay and export snapshot. A failed restore leaves the current design and history intact. Only a successful new edit after undo replaces later states. Blank or fully hidden states have no export until a plan is available again.
 
-The session keeps up to 51 states, subject to a 32 MiB total source budget. The oldest states expire first. Undo and redo compare the complete source against the last explicit save or the original opened state. A successful new design or replacement starts another session. Legacy imports without regeneration settings have no editable history.
+The session keeps up to 51 states. A 32 MiB budget covers serialized sources and unique original image bytes. A separate 18 MiB budget covers retained RGBA previews. Placements share the source, original and bitmap. The oldest states expire first. Clean state compares the complete source, embedded image identity and settings against the last explicit save or the original opened state. A successful new design or replacement starts another session. Legacy imports without regeneration settings have no editable history.
 
 ## Editable projects and recovery
 
 - **Open Project** (Ctrl+O) accepts `.stitchos` and legacy schema 1 `.json`. The latter supports inspection and DST export with its stored current finalized plan. The schema 1 Python import and export functions remain available. There is no automatic conversion.
 - **Save** (Ctrl+S) uses the current project path. The first save of an example, new design or recovered copy asks for a `.stitchos` filename. **Save As** (Ctrl+Shift+S) switches the destination on success. If the original changes or disappears, choose another filename or cancel. Finish or cancel local tool edits before saving.
 - **New**, opening a file or example, leaving the viewer and closing the window prompt for unsaved work. **Save** must succeed to continue. **Discard** abandons the changes when leaving or after a replacement passes validation. **Cancel** keeps the current session. Local drafts must be finished to include them. DST export has a separate destination and never clears **Unsaved**.
-- Committed dirty changes, including untitled designs, schedule a recovery copy after 1.2 seconds of inactivity or at most 6 seconds of continuing edits, plus queue and write time. An interruption before the write finishes can lose recent changes. Files are plain local JSON under `%LOCALAPPDATA%\app.stitchos.desktop\Recovery\<document UUID>.draft`. Each session has its own identity even when two designs share the same design ID.
+- Committed dirty changes, including untitled designs, schedule a recovery copy after 1.2 seconds of inactivity or at most 6 seconds of continuing edits, plus queue and write time. An interruption before the write finishes can lose recent changes. Files use the project format under `%LOCALAPPDATA%\app.stitchos.desktop\Recovery\<document UUID>.draft`. Each session has its own identity even when two designs share the same design ID.
 - On restart **Recover** opens an unsaved copy. **Later** leaves it for a later launch. **Discard** permanently removes that copy. Recovery remains available until explicitly discarded or safely saved. The newest drafts appear first. An unreadable recovery copy can be kept with **Later**.
 
 ### File format
 
 Version 1 is UTF-8 JSON, up to 16 MiB. Required fields are `workspace_version` (integer 1), `source` (`profile: "workspace-v1"` and the full design), `options` (Running, Satin, Tatami and sequencing settings) and `stitch_plan` (a finalized schema 1 plan, or `null` for blank or fully hidden designs). Options must match the supported profile. Tatami resolves null phase to half the row spacing and selects distribution from stagger. Traversal lives in path and rail order, directed rungs and entry/exit coordinates. IDs, revisions, layers, ordered objects, locks, visibility, palette, geometry and parameters are retained. History, selection, ruler guides, display preferences and export choices stay outside the file.
 
-The codec checks fields, references, version and limits, regenerates the visible design and compares the complete plan. Unknown versions and missing settings fail closed. Both recovery and project writes use a flushed temporary file in the destination directory followed by atomic rename. Keep independent backups for disk or machine failure.
+Versions 2–8 are binary containers for embedded references. Numbers are little-endian. No sidecar, source path, bitmap or history is stored. Version 2 uses H = 52 bytes for a full, unreflected and unrotated image with the original proportions locked. Version 3 (H = 80 bytes) adds crop and transform settings. Both load with neutral enhancements. Version 4 (H = 120 bytes) includes the same transform fields plus five enhancement values. Version 5 (H = 122 bytes) adds the selected filter and strength, even at 0%. Versions 1–4 open with noise reduction Off. Version 6 (H = 128 bytes) adds a pick, including when suspended. Versions 1–5 open with removal Off. Version 7 (H = 129 bytes) adds the maximum color count. Versions 1–6 load with quantization Off. Version 8 (H = 130 + 3K bytes) stores K hidden colors. Versions 1–7 start with all colors visible. Writers use the smallest compatible version. For readers through version 7, reset separation and save a copy. For readers through version 6, also reset quantization. For readers through version 5, also reset background removal. For readers through version 4, also set Noise Reduction to Off.
+
+| Byte offset | Content |
+| --- | --- |
+| 0–7 | ASCII `STITCHOS` |
+| 8–11 | Four bytes for version (2–8), format (1 PNG or 2 JPEG), visible (0 or 1), opacity (0–100) |
+| 12–23 | Three u32 values: oriented pixel width, oriented pixel height, original byte count N |
+| 24–47 | Three binary64 values: center X, center Y and positive physical width, in mm |
+| 48–51 | IEEE CRC-32 over the header excluding these four bytes, then the original image; detects accidental corruption |
+| 52–59 (v3+) | Four u16 values: crop X, Y, width and height in oriented pixels |
+| 60–75 (v3+) | Two binary64 values: displayed height in mm and rotation in degrees (−180 to 180) |
+| 76–79 (v3+) | u32 flags: bit 0 horizontal flip, bit 1 vertical flip, bit 2 aspect lock; remaining bits zero |
+| 80–119 (v4+) | Five finite binary64 values for brightness, contrast, saturation, gamma and sharpness in the ranges above |
+| 120–121 (v5+) | Two unsigned bytes for method (1 Edge-preserving or 2 Median) and whole-percent strength (0–100). Versions 6 and later also accept 0, 0 for Off |
+| 122–127 (v6+) | Two u16 pixel coordinates X and Y in the oriented source, then mode (1 Connected or 2 All Matching) and tolerance (0–255) as unsigned bytes. Versions 7 and later use six zero bytes for Off |
+| 128 (v7+) | Unsigned byte for maximum colors (2–32) |
+| 129 (v8) | Unsigned byte K for hidden color count (1–32) |
+| 130 through H−1 (v8) | K distinct RGB8 triples in ascending red, green, blue order |
+| H through H+N−1 | Original encoded bytes, exactly once |
+| H+N through EOF | Ordinary version 1 workspace JSON |
+
+Open checks the combined size, framing, checksum, finite placement and ranges. It decodes the original offline, checks content format and oriented dimensions, and rebuilds a bounded preview. The workspace codec checks fields, references, version and limits, regenerates the visible design and compares the complete plan. Unknown versions and missing settings fail closed. Both recovery and project writes use a flushed temporary file in the destination directory followed by atomic rename. Keep independent backups for disk or machine failure.
 
 ## Data and limits
 

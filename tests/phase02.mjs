@@ -32,7 +32,29 @@ import {
 } from "./phase01.mjs";
 
 const run = basename(dir);
-assert.match(run, /^phase02-[a-f0-9]{32}$/);
+const referenceStage = [
+  "embed",
+  "portable",
+  "draft",
+  "boundary",
+  "imageedit",
+  "imagerecover",
+  "enhance",
+  "enhancerecover",
+  "noise",
+  "noiserecover",
+  "background",
+  "backgroundrecover",
+  "quantize",
+  "quantizerecover",
+  "separate",
+  "separaterecover",
+  "reference",
+].includes(stage);
+assert.match(
+  run,
+  referenceStage ? /^reference-[a-f0-9]{32}$/ : /^phase02-[a-f0-9]{32}$/,
+);
 const profile = join(process.env.LOCALAPPDATA, "app.stitchos." + run);
 const root = join(profile, "Recovery");
 const drafts = () =>
@@ -90,7 +112,7 @@ const letter = (k, mod = 0) =>
 const ctrl = (k, shift = false) => letter(k, shift ? 10 : 2);
 const escape = () => key("Escape", 27);
 function dialog(name, open = false) {
-  execFileSync(
+  return execFileSync(
     "powershell.exe",
     [
       "-NoProfile",
@@ -102,13 +124,13 @@ function dialog(name, open = false) {
       ...(name ? ["-Evidence", dir, "-Name", name] : ["-Cancel"]),
       ...(open ? ["-Open"] : []),
     ],
-    { timeout: 35000, stdio: "inherit" },
+    { timeout: 35000, stdio: ["ignore", "pipe", "inherit"] },
   );
 }
 async function file(name, fail = false) {
   const count = await evaluate("probe.loads");
   await ctrl("o");
-  dialog(name, true);
+  const confirmed = Number(dialog(name, true));
   await waitFor(
     `probe.loads>${count} || !!document.querySelector('[role=alert]')`,
   );
@@ -117,6 +139,7 @@ async function file(name, fail = false) {
     assert.equal(await alert(), "");
     assert.equal(await evaluate("probe.loads"), count + 1);
   }
+  return confirmed;
 }
 async function saveAs(name) {
   await focus();
@@ -743,11 +766,93 @@ try {
   else if (stage === "limits") await checkLimits();
   else if (stage === "protect") await protect();
   else if (stage === "recover") await recover();
-  else throw Error("Unknown stage");
+  else if (stage === "reference") {
+    const { trace } = await import("./reference.mjs");
+    await trace({
+      dialog,
+      press,
+      input,
+      world,
+      rev,
+      saveAs,
+      pair,
+      dirty,
+      get,
+      file,
+    });
+  } else if (
+    [
+      "imageedit",
+      "imagerecover",
+      "enhance",
+      "enhancerecover",
+      "noise",
+      "noiserecover",
+      "background",
+      "backgroundrecover",
+      "quantize",
+      "quantizerecover",
+      "separate",
+      "separaterecover",
+    ].includes(stage)
+  ) {
+    const runImageTest =
+      stage.startsWith("quantize") || stage.startsWith("separate")
+        ? (await import("./quantize.mjs")).quantize
+        : stage.startsWith("background")
+          ? (await import("./background.mjs")).background
+          : stage.startsWith("noise")
+            ? (await import("./noise.mjs")).noise
+            : stage.startsWith("enhance")
+              ? (await import("./enhance.mjs")).enhance
+              : (await import("./imageEdit.mjs")).imageEdit;
+    await runImageTest({
+      world,
+      dialog,
+      press,
+      input,
+      rev,
+      saveAs,
+      pair,
+      dirty,
+      get,
+      file,
+      focus,
+      ctrl,
+      escape,
+      option,
+      drafts,
+      root,
+    });
+  } else if (referenceStage) {
+    const { portable } = await import("./portable.mjs");
+    await portable({
+      dialog,
+      press,
+      input,
+      world,
+      rev,
+      saveAs,
+      pair,
+      dirty,
+      get,
+      file,
+      focus,
+      ctrl,
+      key,
+      idle,
+      alert,
+      option,
+      drafts,
+      root,
+    });
+  } else throw Error("Unknown stage");
 } catch (e) {
   console.log(await evaluate("document.body.innerText.slice(0,2000)"));
   await screenshot(stage + "-failure");
   if (await evaluate("!!document.querySelector('dialog')")) await escape();
+  if (await evaluate("!!document.querySelector('.image-editor')"))
+    await press("Cancel", ".image-editor button");
   if (await dirty()) {
     await click("header a");
     await sleep(300);

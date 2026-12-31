@@ -1,0 +1,68 @@
+.reference-import,
+.reference-size,
+.reference-actions,
+.reference-height,
+.reference-panel label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.reference-import,
+.reference-panel {
+  font-size: var(--text-label);
+  color: var(--color-secondary);
+}
+.reference-import,
+.reference-actions {
+  flex-wrap: wrap;
+}
+.reference-import [role="alert"] {
+  color: var(--color-warning);
+}
+.reference-panel h3 {
+  color: var(--color-primary);
+}
+.reference-size,
+.reference-panel label {
+  justify-content: space-between;
+}
+.reference-panel fieldset {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  margin: 10px 0;
+  min-width: 0;
+}
+.reference-panel input[type="number"] {
+  width: 50%;
+  height: 28px;
+}
+.reference-panel input:invalid {
+  border-color: var(--color-warning);
+}
+.reference-panel .reference-embed {
+  justify-content: flex-start;
+  color: var(--color-primary);
+}
+.reference-embed input {
+  accent-color: var(--color-accent);
+}
+.reference-opacity input {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--color-accent);
+}
+.reference-opacity span {
+  width: 5ch;
+  text-align: right;
+}
+.reference-panel button {
+  height: 28px;
+  padding: 0 6px;
+  font-size: inherit;
+}
+.reference-panel svg {
+  width: 14px;
+  height: 14px;
+}

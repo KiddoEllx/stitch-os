@@ -1,7 +1,10 @@
 //! Only native dialogs grant project paths. A webview supplies opaque document
 //! identities and committed snapshots, never a directory or a filename.
 use crate::export::{choose, replace, Dialog};
-use crate::Supervisor;
+use crate::{
+    portable::{self, MAX},
+    Supervisor,
+};
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -14,7 +17,6 @@ use std::{
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::Manager;
 
-const MAX: usize = 16 * 1024 * 1024;
 const STALE: &str = "Project session expired.";
 const CONFLICT: &str = "external_change";
 const FAILED: &str = "Save failed. Check disk space, file locks and permissions.";
@@ -136,8 +138,13 @@ pub async fn open_project(
         };
         let lock = recover.then(|| claim(&path)).transpose()?;
         let previous = read(&path).map_err(|e| format!("Cannot open project: {e}"))?;
+        let (workspace, prefix) = if kind == "workspace" {
+            portable::split(&previous, true)?
+        } else {
+            (previous.as_slice(), Vec::new())
+        };
         let session = backend.lock().map_err(|_| STALE)?.session()?;
-        let preview = session.preview(kind, &previous)?;
+        let preview = session.preview(kind, workspace)?;
         // Windows names cannot contain a newline. Return only the display name.
         let mut bytes = if recover {
             vec![]
@@ -149,6 +156,7 @@ pub async fn open_project(
                 .to_vec()
         };
         bytes.push(b'\n');
+        bytes.extend(prefix);
         bytes.extend(preview);
         if kind == "workspace" {
             let mut files = registry.lock().map_err(|_| STALE)?;
@@ -278,19 +286,23 @@ pub async fn write_project(
     let InvokeBody::Raw(data) = request.body() else {
         return Err("Missing workspace.".into());
     };
-    if data.len() > MAX {
+    if data.len() > portable::MAX_REQUEST {
         return Err("Preview exceeds 16 MiB.".into());
     }
     let snapshot = data.clone();
     let backend = state.inner().clone();
     let registry = projects.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let (preview, prefix) = portable::split(&snapshot, false)?;
+        if preview.len() > MAX {
+            return Err("Preview exceeds 16 MiB.".into());
+        }
         let mut files = registry.lock().map_err(|_| STALE)?;
         if files.retired.contains(&id) {
             return Err(STALE.into());
         }
         let session = backend.lock().map_err(|_| STALE)?.session()?;
-        let bytes = session.preview("serialize", &snapshot)?;
+        let bytes = portable::assemble(prefix, session.preview("serialize", preview)?)?;
         match mode.as_str() {
             "auto" => {
                 fs::create_dir_all(root).map_err(|_| FAILED)?;

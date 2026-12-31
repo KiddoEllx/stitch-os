@@ -37,11 +37,23 @@ The roadmap describes intended work. Completion and verification are recorded in
 | 2.14 | [Keyboard shortcuts and in-app reference](STITCH_VISUALIZATION.md#keyboard-shortcuts) · focus-aware dispatch, toolbar hints and searchable reference · complete |
 | 2.15 | [Complete editor audit](PHASE_02_E2E_REPORT.md) · desktop workflow, independent DST checks, recovery, size boundaries and 100,000-stitch measurements · complete |
 
+## Phase 03 · Image Processing
+
+| Step | Scope |
+| --- | --- |
+| 3.1 | [Import and position a raster reference](STITCH_VISUALIZATION.md#raster-reference) · local still PNG/JPEG, session placement and manual tracing · complete |
+| 3.2 | [Portable reference images and recovery](STITCH_VISUALIZATION.md#portable-reference-images) · optional original image, placement, history and recovery · complete |
+| 3.3 | [Non-destructive crop, resize and transform](STITCH_VISUALIZATION.md#edit-image) · oriented pixel crop, physical dimensions, placement, rotation, reflection and embedded history · complete |
+| 3.4 | [Non-destructive image enhancement](STITCH_VISUALIZATION.md#enhance-a-reference) · brightness, contrast, saturation, gamma, sharpness and original comparison · complete |
+| 3.5 | [Non-destructive noise reduction](STITCH_VISUALIZATION.md#noise-reduction) · edge-preserving and median filters, strength and independent comparison · complete |
+| 3.6 | [Non-destructive background removal](STITCH_VISUALIZATION.md#background-removal) · pick a source pixel, remove a connected region or all matches and preview transparency · complete |
+| 3.7 | [Non-destructive color quantization](STITCH_VISUALIZATION.md#color-quantization) · limit the visible crop to 2–32 colors and inspect the used palette · complete |
+| 3.8 | [Non-destructive color separation](STITCH_VISUALIZATION.md#color-separation) · per-color visibility and temporary Solo for the quantized reference |
+
 ## Subsequent phases
 
 | Phase | Scope |
 | --- | --- |
-| 03 | Image Processing |
 | 04 | Smart Vectorization |
 | 05 | Automatic Digitizing |
 | 06 | Advanced Stitch Generation |

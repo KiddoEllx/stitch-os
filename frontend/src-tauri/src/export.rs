@@ -124,6 +124,7 @@ pub fn discard_dst(exports: tauri::State<'_, Exports>, ticket: String) {
 
 pub enum Dialog {
     Open,
+    Reference,
     Project,
     Sheet,
     Dst,
@@ -133,8 +134,12 @@ pub enum Dialog {
 pub fn choose(owner: usize, kind: Dialog) -> Result<Option<PathBuf>, String> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows_sys::Win32::UI::Controls::Dialogs::*;
-    let open = matches!(kind, Dialog::Open);
+    let open = matches!(kind, Dialog::Open | Dialog::Reference);
     let (filter, extension) = match kind {
+        Dialog::Reference => (
+            "Reference images (*.png; *.jpg; *.jpeg)\0*.png;*.jpg;*.jpeg\0\0",
+            "\0",
+        ),
         Dialog::Sheet => ("Thread sheet (*.txt)\0*.txt\0\0", "txt\0"),
         Dialog::Dst => ("Tajima DST (*.dst)\0*.dst\0\0", "dst\0"),
         Dialog::Open => (

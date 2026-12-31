@@ -164,11 +164,11 @@ export default function App() {
           <dl>
             <div>
               <dt>Current phase</dt>
-              <dd>02 · Professional UI/UX and Editor</dd>
+              <dd>03 · Image Processing</dd>
             </div>
             <div>
               <dt>Current step</dt>
-              <dd>2.15 · Complete editor audit</dd>
+              <dd>3.8 · Non-destructive color separation</dd>
             </div>
             <div>
               <dt>Runtime</dt>

@@ -1,8 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod background;
+mod enhance;
 mod export;
+mod portable;
 mod projects;
+mod quantize;
+mod raster;
+mod reference;
+mod separation;
 
 use backend::{Backend, Status};
 use std::sync::{Arc, Mutex};
@@ -38,7 +45,7 @@ async fn stitch_preview(
     let InvokeBody::Raw(data) = request.body() else {
         return Err("Expected project bytes".into());
     };
-    if kind == "restore" {
+    if matches!(kind.as_str(), "restore" | "workspace-size") {
         if data.len() > 16 * 1024 * 1024 {
             return Err("History source exceeds 16 MiB.".into());
         }
@@ -66,6 +73,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             system_status,
             stitch_preview,
+            reference::import_reference,
+            reference::enhance_reference,
             projects::open_project,
             projects::write_project,
             projects::release_project,

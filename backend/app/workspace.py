@@ -1,6 +1,8 @@
 """Durable workspace boundary. Files contain source and a checked plan, never UI state."""
 
 import json
+from collections.abc import Container
+from hashlib import sha256
 
 from pydantic import ValidationError
 
@@ -46,7 +48,9 @@ def _same(left: object, right: object) -> bool:
     return type(left) is type(right) and left == right
 
 
-def _check(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSource:
+def _validate(source: EditSource, plan: StitchPlan | None) -> None:
+    if not 1 <= len(source.design.palette.threads) <= 1024:
+        raise ValueError("A workspace requires 1 to 1,024 threads.")
     if source.design.revision >= 2**53:
         raise ValueError("Design revision exceeds the viewer's integer precision.")
     if plan:
@@ -57,6 +61,10 @@ def _check(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSo
         obj.visible for layer in source.design.layers if layer.visible for obj in layer.objects
     ):
         raise ValueError("Absent plan does not match the visible source.")
+
+
+def _check(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSource:
+    _validate(source, plan)
     regenerated = regenerate(source)
     assert regenerated is not None
     expected = regenerated.plan if isinstance(regenerated, PlanSnapshot) else None
@@ -65,8 +73,7 @@ def _check(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSo
     return regenerated
 
 
-def serialize_workspace(snapshot: bytes) -> bytes:
-    """Accept the committed preview bytes, or the source alone for an empty workspace."""
+def _parts(snapshot: bytes) -> tuple[EditSource, StitchPlan | None]:
     doc = _document(snapshot)
     if "plan" in doc:
         view = PlanSnapshot.model_validate(doc)
@@ -75,8 +82,11 @@ def serialize_workspace(snapshot: bytes) -> bytes:
         source, plan = view.edit_source, view.plan
     else:
         source, plan = EditSource.model_validate(doc), None
-    _check(source, plan)
-    data = json.dumps(
+    return source, plan
+
+
+def _encode(source: EditSource, plan: StitchPlan | None) -> bytes:
+    return json.dumps(
         {
             "workspace_version": 1,
             "source": source.model_dump(mode="json"),
@@ -87,6 +97,23 @@ def serialize_workspace(snapshot: bytes) -> bytes:
         allow_nan=False,
         separators=(",", ":"),
     ).encode()
+
+
+def workspace_size(snapshot: bytes) -> int:
+    """Measure the exact UTF-8 serialization, without generating or publishing a plan."""
+    source, plan = _parts(snapshot)
+    _validate(source, plan)
+    return len(_encode(source, plan))
+
+
+def serialize_workspace(snapshot: bytes, *, generated: Container[bytes] = ()) -> bytes:
+    """Only reuse generation for snapshots produced by this backend."""
+    source, plan = _parts(snapshot)
+    if plan is None or sha256(snapshot).digest() in generated:
+        _validate(source, plan)
+    else:
+        _check(source, plan)
+    data = _encode(source, plan)
     if len(data) > MAX_WORKSPACE:
         raise ValueError("Workspace exceeds 16 MiB.")
     return data

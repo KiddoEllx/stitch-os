@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { DocumentState } from "./projectFiles";
 import { matchesSource } from "./history";
+import { referenceKey } from "./reference";
 import { useCommands } from "./shortcuts";
 
 export function Question({
@@ -108,6 +109,7 @@ type Prompt = { conflict: boolean; next?: Continue };
 export function useProjectActions({
   current,
   draft,
+  imageEditing,
   busy,
   exporting,
   open,
@@ -117,6 +119,7 @@ export function useProjectActions({
 }: {
   current: DocumentState | null;
   draft: boolean;
+  imageEditing: boolean;
   busy: boolean;
   exporting: boolean;
   open: () => void;
@@ -131,11 +134,15 @@ export function useProjectActions({
   const active = useRef(current);
   const source = current?.history?.entries[current.history.cursor]?.source;
   const baseline = current?.saved;
+  const referenceChanged =
+    referenceKey(current?.embedded) !== current?.savedReference;
   const committed = useMemo(
-    () => !!source && (!baseline || !matchesSource(baseline, source)),
-    [baseline, source],
+    () =>
+      !!source &&
+      (referenceChanged || !baseline || !matchesSource(baseline, source)),
+    [baseline, source, referenceChanged],
   );
-  const dirty = committed || draft;
+  const dirty = committed || (draft && !imageEditing);
   const canSave =
     !!source && !draft && !busy && !exporting && !saving && !leaving;
   const files = current?.files;
@@ -170,7 +177,7 @@ export function useProjectActions({
   }
   function guard(next: Continue) {
     if (writing.current || leaving || prompt) return;
-    if (dirty) ask({ conflict: false, next });
+    if (dirty || imageEditing) ask({ conflict: false, next });
     else next(false);
   }
   function leave(done: () => void) {

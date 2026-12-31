@@ -35,6 +35,9 @@ import {
 } from "./draw";
 import type { Replay } from "./replay";
 import { visibleBounds, type ViewMode } from "./outlines";
+import { imageBounds, paintReference, type Reference } from "./reference";
+import type { ImageTool } from "./ImageEditor";
+import { ImageFrame } from "./ImageFrame";
 import { useCanvasPointer } from "./useCanvasPointer";
 import type { Selection } from "./useSelection";
 import { SelectionFrame } from "./SelectionFrame";
@@ -102,7 +105,15 @@ export function Surface({
   busy,
   pending,
   history,
+  reference,
+  processed,
+  imageTool,
+  importControl,
 }: {
+  reference?: Reference;
+  processed?: ImageBitmap;
+  imageTool?: ImageTool;
+  importControl?: React.ReactNode;
   history?: React.ReactNode;
   r: Replay;
   k: number;
@@ -118,17 +129,30 @@ export function Surface({
   const ref = useRef<HTMLCanvasElement>(null);
   const [{ w, h, dpr }, resize] = useState({ w: 0, h: 0, dpr: 1 });
   const [manual, setManual] = useState<Camera | null>(null);
-  const base = useMemo(
-    () =>
-      r.n
-        ? fit(visibleBounds(r.bounds, r.design?.bounds, mode), w, h)
-        : {
-            x: 0,
-            y: 0,
-            scale: Math.max(1, Math.floor(Math.min(w / 100, h / 70))),
-          },
-    [r, mode, w, h],
-  );
+  const background = imageTool?.draft.mode === "Background Removal";
+  const colors =
+    imageTool?.draft.mode === "Color Quantization" ||
+    imageTool?.draft.mode === "Color Separation";
+  const checker = background || colors;
+  const visible = mode !== "Stitches" && (!!imageTool || reference?.visible);
+  const image = useMemo(() => {
+    if (!visible || !reference) return;
+    return checker ? { ...reference, opacity: 100 } : reference;
+  }, [visible, reference, checker]);
+  const base = useMemo(() => {
+    const geometry = visibleBounds(r.bounds, r.design?.bounds, mode);
+    if (image) {
+      const bounds = imageBounds(image);
+      return fit(r.n ? visibleBounds(geometry, bounds, "Both") : bounds, w, h);
+    }
+    return r.n
+      ? fit(geometry, w, h)
+      : {
+          x: 0,
+          y: 0,
+          scale: Math.max(1, Math.floor(Math.min(w / 100, h / 70))),
+        };
+  }, [r, mode, w, h, image]);
   const c = manual ?? base;
   const [settings, set] = useState(defaults);
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -141,7 +165,7 @@ export function Surface({
       setGuides((prev) => [...prev, { axis, value, id }]);
     },
   };
-  const editable = mode !== "Stitches" && !!r.source;
+  const editable = !imageTool && mode !== "Stitches" && !!r.source;
   const { handlers, armed, arm, box, cursor, dragging, feedback } =
     useCanvasPointer(
       c,
@@ -155,6 +179,7 @@ export function Surface({
       settings,
       guides,
       editable ? r.source?.design.layers : undefined,
+      imageTool,
     );
   const { draft } = selection;
   const editing = !!draft || !!paths.draft;
@@ -189,6 +214,8 @@ export function Surface({
   );
   const cache = useRef<{
     replay: Replay;
+    image?: Reference;
+    processed?: ImageBitmap;
     c: Camera;
     layers: Layers;
     k: number;
@@ -244,8 +271,10 @@ export function Surface({
     // Only the backing bitmap has integer dimensions. Keep subpixel CSS
     // dimensions for the camera, SVG, pointer and needle.
     ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+    ctx.imageSmoothingEnabled = !checker;
     if (!stitches) {
       ctx.clearRect(0, 0, w, h);
+      if (image) paintReference(ctx, image, c, w, h, processed);
       cache.current = null;
       return;
     }
@@ -253,21 +282,26 @@ export function Surface({
     const reuse =
       last &&
       last.replay === r &&
+      last.image === image &&
+      last.processed === processed &&
       last.c === c &&
       last.layers === layers &&
       last.w === w &&
       last.h === h &&
       last.dpr === dpr &&
       last.k <= k;
-    if (!reuse) ctx.clearRect(0, 0, w, h);
+    if (!reuse) {
+      ctx.clearRect(0, 0, w, h);
+      if (image) paintReference(ctx, image, c, w, h, processed);
+    }
     const start = performance.now();
     draw(ctx, r, reuse ? last.k : 0, k, c, w, h, layers);
     if (import.meta.env.DEV) {
       performance.clearMeasures("viewer.draw");
       performance.measure("viewer.draw", { start, detail: { k } });
     }
-    cache.current = { replay: r, c, layers, k, w, h, dpr };
-  }, [c, layers, r, k, w, h, dpr, stitches]);
+    cache.current = { replay: r, image, processed, c, layers, k, w, h, dpr };
+  }, [c, layers, r, k, w, h, dpr, stitches, image, processed, checker]);
   const origin = screen({ x: 0, y: 0 }, c, w, h);
   const needle = stitches
     ? screen({ x: r.x[k]!, y: r.y[k]! }, c, w, h)
@@ -302,6 +336,7 @@ export function Surface({
     <>
       <div className="view-bar">
         {history}
+        {importControl}
         <PrecisionControls
           {...guideControls}
           settings={settings}
@@ -316,6 +351,7 @@ export function Surface({
               disabled={
                 busy ||
                 editing ||
+                (imageTool && view === "Stitches") ||
                 (!r.n && view === "Stitches") ||
                 (!r.design && view !== "Stitches")
               }
@@ -328,83 +364,85 @@ export function Surface({
         {!r.design && (
           <span className="sub">No visible source paths available</span>
         )}
-        {mode !== "Stitches" && (selection.available || paths.layer) && (
-          <div role="group" aria-label="Canvas tool">
-            <button
-              aria-pressed={!selection.active && !armed && !paths.tool}
-              disabled={busy || editing}
-              onClick={() => {
-                arm(false);
-                activate("Pan");
-              }}
-            >
-              <Hand />
-              Pan
-            </button>
-            <button
-              {...hint("select")}
-              aria-pressed={selection.active && !armed}
-              disabled={!canSelect}
-              onClick={() => chooseTool("Select")}
-            >
-              <MousePointer2 />
-              Select
-            </button>
-            {(["Pen", "Edit Nodes"] as const).map((tool) => (
+        {!imageTool &&
+          mode !== "Stitches" &&
+          (selection.available || paths.layer) && (
+            <div role="group" aria-label="Canvas tool">
               <button
-                key={tool}
-                aria-pressed={paths.tool === tool && !armed}
-                {...hint(tool === "Pen" ? "pen" : "nodes")}
-                disabled={tool === "Pen" ? !canPen : !canEditNodes}
-                onClick={() => chooseTool(tool)}
+                aria-pressed={!selection.active && !armed && !paths.tool}
+                disabled={busy || editing}
+                onClick={() => {
+                  arm(false);
+                  activate("Pan");
+                }}
               >
-                {tool === "Pen" ? <PenTool /> : <Spline />}
-                {tool}
+                <Hand />
+                Pan
               </button>
-            ))}
-            <select
-              className="shape-menu"
-              aria-label="Shapes"
-              value={paths.shape ?? ""}
-              disabled={busy || editing || !paths.layer}
-              onChange={(e) => {
-                arm(false);
-                activate(e.target.value as ShapeTool);
-              }}
-            >
-              <option value="" disabled hidden>
-                Shapes
-              </option>
-              {shapeTools.map((name) => (
-                <option key={name}>{name}</option>
+              <button
+                {...hint("select")}
+                aria-pressed={selection.active && !armed}
+                disabled={!canSelect}
+                onClick={() => chooseTool("Select")}
+              >
+                <MousePointer2 />
+                Select
+              </button>
+              {(["Pen", "Edit Nodes"] as const).map((tool) => (
+                <button
+                  key={tool}
+                  aria-pressed={paths.tool === tool && !armed}
+                  {...hint(tool === "Pen" ? "pen" : "nodes")}
+                  disabled={tool === "Pen" ? !canPen : !canEditNodes}
+                  onClick={() => chooseTool(tool)}
+                >
+                  {tool === "Pen" ? <PenTool /> : <Spline />}
+                  {tool}
+                </button>
               ))}
-            </select>
-            <select
-              className="shape-menu"
-              aria-label="Digitize"
-              value={paths.digit.tool ?? ""}
-              disabled={busy || editing || !editable}
-              onChange={(e) => {
-                arm(false);
-                activate(e.target.value as DigitTool);
-                e.target.blur();
-              }}
-            >
-              <option value="" disabled hidden>
-                Digitize
-              </option>
-              {digitTools.map((name) => {
-                const reason = paths.digit.reason(name);
-                return (
-                  <option key={name} value={name} disabled={!!reason}>
-                    {name}
-                    {reason ? " · " + reason : ""}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        )}
+              <select
+                className="shape-menu"
+                aria-label="Shapes"
+                value={paths.shape ?? ""}
+                disabled={busy || editing || !paths.layer}
+                onChange={(e) => {
+                  arm(false);
+                  activate(e.target.value as ShapeTool);
+                }}
+              >
+                <option value="" disabled hidden>
+                  Shapes
+                </option>
+                {shapeTools.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+              <select
+                className="shape-menu"
+                aria-label="Digitize"
+                value={paths.digit.tool ?? ""}
+                disabled={busy || editing || !editable}
+                onChange={(e) => {
+                  arm(false);
+                  activate(e.target.value as DigitTool);
+                  e.target.blur();
+                }}
+              >
+                <option value="" disabled hidden>
+                  Digitize
+                </option>
+                {digitTools.map((name) => {
+                  const reason = paths.digit.reason(name);
+                  return (
+                    <option key={name} value={name} disabled={!!reason}>
+                      {name}
+                      {reason ? " · " + reason : ""}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
         {mode !== "Stitches" &&
           r.design &&
           !selection.available &&
@@ -425,7 +463,15 @@ export function Surface({
           <b>X {cursor ? cursor.x.toFixed(3) : "—"}</b>
           <b>Y {cursor ? cursor.y.toFixed(3) : "—"}</b> mm
         </span>
-        {paths.digit.tool ? (
+        {imageTool ? (
+          <span className="sub">
+            {background
+              ? "Pick background · Middle-drag to pan · Esc cancels"
+              : colors || imageTool.draft.mode === "Enhance"
+                ? "Edit Image · Drag to pan · Esc cancels"
+                : "Edit Image · Drag outside or middle-drag to pan · Esc cancels"}
+          </span>
+        ) : paths.digit.tool ? (
           <DigitizeOptions
             paths={paths}
             r={r}
@@ -471,6 +517,7 @@ export function Surface({
           <ToolButton
             label="Zoom area"
             className="icon"
+            disabled={!!imageTool}
             aria-pressed={armed}
             onClick={() => arm(!armed)}
           >
@@ -504,17 +551,26 @@ export function Surface({
       </div>
       <div className={"surface" + (light ? " light" : "")}>
         <div className={"canvas-viewport" + (settings.rulers ? " ruled" : "")}>
+          {checker && <ImageFrame {...imageTool.draft} c={c} w={w} h={h} />}
           <canvas
             ref={ref}
             tabIndex={0}
             className={
-              armed || box
-                ? "zoom-area"
-                : paths.tool === "Pen" || paths.shape
-                  ? "pen-tool"
-                  : selection.active || paths.tool
-                    ? "select-tool"
-                    : undefined
+              imageTool
+                ? background
+                  ? "pick-background"
+                  : colors
+                    ? "quantizing"
+                    : imageTool.draft.mode === "Enhance"
+                      ? undefined
+                      : "image-pointer"
+                : armed || box
+                  ? "zoom-area"
+                  : paths.tool === "Pen" || paths.shape
+                    ? "pen-tool"
+                    : selection.active || paths.tool
+                      ? "select-tool"
+                      : undefined
             }
             aria-label={
               r.name +
@@ -550,7 +606,7 @@ export function Surface({
                   r={r}
                   highlight={highlight}
                   both={mode === "Both"}
-                  selected={selection.ids}
+                  selected={imageTool ? [] : selection.ids}
                   hidden={paths.draft?.id}
                   transform={
                     draft ? `matrix(${draft.matrix.join(" ")})` : undefined
@@ -559,7 +615,12 @@ export function Surface({
               </g>
             </svg>
           )}
-          {paths.digit.tool ? (
+          {imageTool ? (
+            !checker &&
+            imageTool.draft.mode !== "Enhance" && (
+              <ImageFrame {...imageTool.draft} c={c} w={w} h={h} />
+            )
+          ) : paths.digit.tool ? (
             <DigitizeOverlay
               paths={paths}
               c={c}
@@ -579,7 +640,7 @@ export function Surface({
               />
             )
           )}
-          {selection.active && selection.bounds && (
+          {!imageTool && selection.active && selection.bounds && (
             <SelectionFrame
               bounds={selection.bounds}
               camera={c}

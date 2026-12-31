@@ -20,6 +20,13 @@ import {
 } from "./precision";
 import type { Layer } from "./replay";
 import { useCommands, useDismiss } from "./shortcuts";
+import {
+  imageGesture,
+  pickBackground,
+  validView,
+  type ImageView,
+} from "./imageGeometry";
+import type { ImageTool } from "./ImageEditor";
 
 type CanvasEvent = PointerEvent<HTMLCanvasElement>;
 const bypassSnap = (e: CanvasEvent) =>
@@ -33,6 +40,7 @@ interface Drag {
   selection?: ReturnType<Selection["begin"]>;
   last?: Point;
   shift?: boolean;
+  image?: { initial: ImageView; update: (p: Point) => ImageView };
 }
 
 export function useCanvasPointer(
@@ -47,6 +55,7 @@ export function useCanvasPointer(
   settings: Settings,
   guides: Guide[],
   layers?: Layer[],
+  imageTool?: ImageTool,
 ) {
   const drag = useRef<Drag | null>(null);
   const [armed, arm] = useState(false);
@@ -105,8 +114,12 @@ export function useCanvasPointer(
     setBox(null);
     arm(false);
   }, []);
-  useDismiss("drag", dragging, cancel);
-  useDismiss("panel", armed && !dragging, cancel);
+  useDismiss("drag", dragging, () => {
+    cancel();
+    imageTool?.cancel();
+  });
+  useDismiss("panel", armed && !dragging && !imageTool, cancel);
+  if (imageTool && armed) arm(false);
   useEffect(() => {
     function reset() {
       setBypass(false);
@@ -129,7 +142,13 @@ export function useCanvasPointer(
   }
   const handlers = {
     onDoubleClick(e: React.MouseEvent<HTMLCanvasElement>) {
-      if (blocked || armed || paths.tool !== "Edit Nodes" || paths.draft)
+      if (
+        blocked ||
+        imageTool ||
+        armed ||
+        paths.tool !== "Edit Nodes" ||
+        paths.draft
+      )
         return;
       const rect = e.currentTarget.getBoundingClientRect();
       paths.insert(
@@ -138,15 +157,48 @@ export function useCanvasPointer(
       );
     },
     onPointerDown(e: CanvasEvent) {
-      if (drag.current || e.button !== 0 || blocked) return;
+      if (
+        drag.current ||
+        (e.button !== 0 && !(imageTool && e.button === 1)) ||
+        blocked ||
+        imageTool?.blocked
+      )
+        return;
       e.currentTarget.focus({ preventScroll: true });
       const start = position(e);
-      const selecting = (tool.active || !!paths.tool) && !armed;
-      const area = armed || (!selecting && e.shiftKey);
+      const point = world(start, c, w, h);
+      if (imageTool?.draft.mode === "Background Removal" && e.button === 0) {
+        const { image, mode, problem } = imageTool.draft;
+        if (!problem) {
+          const pick = pickBackground(image, point);
+          imageTool.set({
+            image,
+            mode,
+            pick,
+            pickError: pick ? undefined : "Pick inside the visible crop.",
+          });
+        }
+        return;
+      }
+      const selecting = !imageTool && (tool.active || !!paths.tool) && !armed;
+      const area = !imageTool && (armed || (!selecting && e.shiftKey));
       e.currentTarget.setPointerCapture(e.pointerId);
       setDragging(true);
-      const point = world(start, c, w, h);
+      const update =
+        imageTool && !imageTool.draft.problem && e.button === 0
+          ? imageGesture(
+              imageTool.draft.image,
+              imageTool.draft.mode,
+              point,
+              c.scale,
+            )
+          : undefined;
+      if (update) move(c);
       drag.current = {
+        image:
+          update && imageTool
+            ? { initial: imageTool.draft.image, update }
+            : undefined,
         id: e.pointerId,
         canvas: e.currentTarget,
         start,
@@ -166,7 +218,19 @@ export function useCanvasPointer(
       const end = position(e);
       if (!d) return;
       const { start, camera } = d;
-      if (d.selection) {
+      if (d.image && imageTool) {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const next = d.image.update(
+          world(
+            { x: e.clientX - rect.left, y: e.clientY - rect.top },
+            camera,
+            w,
+            h,
+          ),
+        );
+        if (validView(next))
+          imageTool.set({ mode: imageTool.draft.mode, image: next });
+      } else if (d.selection) {
         if (d.selection.marquee) setBox({ start, end });
         d.last = world(end, camera, w, h);
         d.shift = e.shiftKey;
@@ -182,7 +246,8 @@ export function useCanvasPointer(
     onPointerUp(e: CanvasEvent) {
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
-      if (d.selection) {
+      if (d.image && imageTool) handlers.onPointerMove(e);
+      else if (d.selection) {
         d.selection.update(
           world(position(e), d.camera, w, h),
           e.shiftKey,
@@ -197,7 +262,14 @@ export function useCanvasPointer(
       cancel();
     },
     onPointerLeave: () => setPointer(null),
-    onPointerCancel: cancel,
+    onPointerCancel() {
+      if (drag.current?.image && imageTool)
+        imageTool.set({
+          mode: imageTool.draft.mode,
+          image: drag.current.image.initial,
+        });
+      cancel();
+    },
     onLostPointerCapture(e: CanvasEvent) {
       if (drag.current?.id === e.pointerId) cancel();
     },

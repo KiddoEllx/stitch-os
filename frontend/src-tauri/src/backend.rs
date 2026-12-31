@@ -30,6 +30,7 @@ impl Session {
                 | "project"
                 | "workspace"
                 | "serialize"
+                | "workspace-size"
                 | "dst"
                 | "dst-strict"
         ) {

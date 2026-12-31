@@ -1,6 +1,6 @@
 # Run from the repository root. Requires a logged-in Windows desktop.
 param([string]$Evidence, [switch]$Viewer,
-    [ValidateSet('startup','create','restore','workload','limits','protect','recover')][string]$Audit)
+    [ValidateSet('startup','create','restore','workload','limits','protect','recover','reference','embed','portable','draft','boundary','imageedit','imagerecover','enhance','enhancerecover','noise','noiserecover','background','backgroundrecover','quantize','quantizerecover','separate','separaterecover')][string]$Audit)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -27,7 +27,8 @@ if ($Evidence) {
     if ($Audit) {
         $stage = $Audit
         $run = Split-Path -Leaf $Evidence
-        if ($run -notmatch '^phase02-[a-f0-9]{32}$' -or
+        $prefix = if ($Audit -in 'reference','embed','portable','draft','boundary','imageedit','imagerecover','enhance','enhancerecover','noise','noiserecover','background','backgroundrecover','quantize','quantizerecover','separate','separaterecover') { 'reference' } else { 'phase02' }
+        if ($run -notmatch "^$prefix-[a-f0-9]{32}$" -or
             (Split-Path -Parent $Evidence) -ne (Join-Path $PWD '.tools') -or
             ($Viewer.IsPresent -eq ($Audit -eq 'startup'))) { throw 'Invalid audit invocation' }
     }
@@ -121,7 +122,11 @@ try {
     }
     if ($window -and !$window.HasExited) {
         if ($native) {
-            $native.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+            try { $native.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }
+            catch [System.Windows.Automation.ElementNotAvailableException] {
+                # Recovery tests destroy the WebView before the desktop process exits.
+                if (!$window.WaitForExit(30000)) { throw }
+            }
         } else {
             $window.Refresh()
             [void]$window.CloseMainWindow()

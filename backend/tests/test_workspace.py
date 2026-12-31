@@ -1,10 +1,16 @@
 import json
+import secrets
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.core.config import Settings
 from app.domain.geometry import CubicBezierSegment, LineSegment, SatinColumn, VectorPath
 from app.engines.dst import encode
 from app.engines.plan_review import EditSource, PlanSnapshot
+from app.main import create_app
 from app.preview import build_example, example, reference, regenerate
 from app.workspace import MAX_WORKSPACE, open_workspace, serialize_workspace
 from tests.stitch_sequence import design, layer, run
@@ -53,6 +59,28 @@ def mixed() -> PlanSnapshot:
 
 def save(view: PlanSnapshot | EditSource) -> bytes:
     return serialize_workspace(view.model_dump_json(exclude_none=True).encode())
+
+
+def test_reference_sizing_and_saves_use_exact_generated_bytes(tmp_path: Path) -> None:
+    token = secrets.token_urlsafe()
+    settings = Settings.from_environment(token).model_copy(update={"database": tmp_path / "db"})
+    url = "/api/v1/preview/"
+    with TestClient(create_app(settings)) as client:
+        assert client.post(url + "workspace-size").status_code == 401
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        data = client.post(url + "line").content
+        expected = serialize_workspace(data)
+        # A newer preview can be discarded by the viewer after generation.
+        assert client.post(url + "hole").status_code == 200
+        with patch("app.workspace.regenerate", wraps=regenerate) as build:
+            assert client.post(url + "workspace-size", content=data).json() == len(expected)
+            assert client.post(url + "serialize", content=data).content == expected
+            build.assert_not_called()
+            changed = json.loads(data)
+            changed["plan"]["commands"][0]["target"]["x"] += 0.1
+            assert client.post(url + "serialize", json=changed).status_code == 422
+            build.assert_called_once()
+        assert client.post(url + "workspace-size", content=b"{}").status_code == 422
 
 
 def test_mixed_round_trip() -> None:

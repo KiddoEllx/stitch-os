@@ -3,9 +3,11 @@ import logging
 import secrets
 import sqlite3
 from asyncio import Lock
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from hashlib import sha256
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -25,7 +27,7 @@ from app.preview import MAX_BYTES, Preview, example, open_project, regenerate
 from app.properties import PropertyEdit
 from app.threads import ThreadEdit
 from app.transforms import PathEdit, Transform
-from app.workspace import open_workspace, serialize_workspace
+from app.workspace import MAX_WORKSPACE, open_workspace, serialize_workspace, workspace_size
 
 log = logging.getLogger(__name__)
 
@@ -68,6 +70,9 @@ def create_app(settings: Settings) -> FastAPI:
 
     # A superseded file can still be validating when another load starts.
     preview_lock = Lock()
+    # An abandoned load can finish after the active preview. Retain only digests
+    # of recent server-generated snapshots, never image data or supplied plans.
+    generated: deque[bytes] = deque(maxlen=51)
 
     @app.post("/api/v1/preview/{kind}")
     async def stitch_preview(
@@ -75,6 +80,7 @@ def create_app(settings: Settings) -> FastAPI:
             "project",
             "workspace",
             "serialize",
+            "workspace-size",
             "motif",
             "hole",
             "line",
@@ -90,7 +96,7 @@ def create_app(settings: Settings) -> FastAPI:
         request: Request,
     ) -> Response:
         exporting = kind in ("dst", "dst-strict")
-        large = exporting or kind in ("restore", "workspace", "serialize")
+        large = exporting or kind in ("restore", "workspace", "serialize", "workspace-size")
         limit = 16 * 1024 * 1024 if large else MAX_BYTES
         data = bytearray()
         async for chunk in request.stream():
@@ -102,9 +108,12 @@ def create_app(settings: Settings) -> FastAPI:
 
         def build() -> Response:
             try:
+                if kind == "workspace-size":
+                    return JSONResponse(workspace_size(bytes(data)))
                 if kind == "serialize":
                     return Response(
-                        serialize_workspace(bytes(data)), media_type="application/json"
+                        serialize_workspace(bytes(data), generated=generated),
+                        media_type="application/json",
                     )
                 if exporting:
                     result = encode(
@@ -136,7 +145,7 @@ def create_app(settings: Settings) -> FastAPI:
                 else:
                     view = open_project(bytes(data)) if kind == "project" else example(kind)
             except ValidationError:
-                if kind in ("workspace", "serialize"):
+                if kind in ("workspace", "serialize", "workspace-size"):
                     return Response("Invalid editable workspace.", 422)
                 if kind == "restore":
                     return Response("Invalid workspace history source.", 422)
@@ -171,6 +180,8 @@ def create_app(settings: Settings) -> FastAPI:
                 body = view.model_dump_json(
                     exclude_none=True, exclude={"outlines", "review_layers"}
                 ).encode()
+            if kind != "project" and len(body) <= MAX_WORKSPACE:
+                generated.append(sha256(body).digest())
             return Response(body, media_type="application/json")
 
         async with preview_lock:

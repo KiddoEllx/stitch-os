@@ -75,11 +75,13 @@ export function InspectorPanel({
   layout,
   tab,
   setTab,
+  locked = false,
   children,
 }: {
   layout: ReturnType<typeof useInspector>;
   tab: InspectorTab;
   setTab: (tab: InspectorTab) => void;
+  locked?: boolean;
   children: ReactNode;
 }) {
   const { width, max, setWidth, reset } = layout;
@@ -101,16 +103,18 @@ export function InspectorPanel({
     resize: (e) => setWidth(width + (e.key === "ArrowLeft" ? 16 : -16)),
     limit: (e) => setWidth(e.key === "Home" ? minWidth : max),
     reset,
-    tab: (e) => {
-      const buttons = (e.target as Element)
-        .closest('[role="tablist"]')!
-        .querySelectorAll("button");
-      const i = Array.from(buttons).indexOf(e.target as HTMLButtonElement);
-      const next =
-        (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
-      setTab(tabs[next]!);
-      buttons[next]?.focus();
-    },
+    tab:
+      !locked &&
+      ((e) => {
+        const buttons = (e.target as Element)
+          .closest('[role="tablist"]')!
+          .querySelectorAll("button");
+        const i = Array.from(buttons).indexOf(e.target as HTMLButtonElement);
+        const next =
+          (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        setTab(tabs[next]!);
+        buttons[next]?.focus();
+      }),
   });
   return (
     <>
@@ -166,6 +170,7 @@ export function InspectorPanel({
               <button
                 key={name}
                 role="tab"
+                disabled={locked && tab !== name}
                 aria-selected={tab === name}
                 tabIndex={tab === name ? 0 : -1}
                 onClick={() => setTab(name)}

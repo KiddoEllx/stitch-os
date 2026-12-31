@@ -1,4 +1,5 @@
 import type { Change, Edit } from "./selection";
+import type { Reference } from "./reference";
 
 type Source = Edit["source"];
 type Entry = {
@@ -6,15 +7,38 @@ type Entry = {
   source: Source;
   bytes: number;
   baseline: boolean;
+  embedded?: Reference;
 };
 export type Timeline = {
   entries: readonly Entry[];
   cursor: number;
 };
 
-// Budget serialized source bytes conservatively, even for shared branches.
+// Reference edits share the unchanged source and one immutable raster. Allow
+// two full-size display copies so a maximum-size replacement can be undone.
 const maxStates = 51;
 const maxBytes = 32 * 1024 * 1024;
+const maxPreviews = 18 * 1024 * 1024;
+
+export function retained(entries: readonly Entry[]) {
+  const assets = new Set<Reference["raster"]>();
+  const sources = new Set<Source>();
+  let bytes = 0,
+    previews = 0;
+  for (const entry of entries) {
+    if (!sources.has(entry.source)) {
+      bytes += entry.bytes;
+      sources.add(entry.source);
+    }
+    const asset = entry.embedded?.raster;
+    if (asset && !assets.has(asset)) {
+      bytes += asset.original.size;
+      previews += asset.bitmap.width * asset.bitmap.height * 4;
+      assets.add(asset);
+    }
+  }
+  return { bytes, previews };
+}
 
 // The worker returns a fresh JSON tree. Reuse unchanged subtrees by value,
 // including rails, guides and nested parameter data outside the TS view types.
@@ -49,18 +73,31 @@ export function record(
   source: Source,
   name: string,
   history?: Timeline,
+  embedded?: Reference,
 ): Timeline {
   const entries = history ? history.entries.slice(0, history.cursor + 1) : [];
-  const bytes = new TextEncoder().encode(JSON.stringify(source)).byteLength;
+  const previous = entries.at(-1);
+  const bytes =
+    previous?.source === source
+      ? previous.bytes
+      : new TextEncoder().encode(JSON.stringify(source)).byteLength;
   entries.push({
     name,
     bytes,
     baseline: !history,
+    embedded,
     source: share(entries.at(-1)?.source, source) as Source,
   });
-  let total = entries.reduce((sum, e) => sum + e.bytes, 0);
-  while (entries.length > 1 && (entries.length > maxStates || total > maxBytes))
-    total -= entries.shift()!.bytes;
+  while (entries.length > 1) {
+    const { bytes, previews } = retained(entries);
+    if (
+      entries.length <= maxStates &&
+      bytes <= maxBytes &&
+      previews <= maxPreviews
+    )
+      break;
+    entries.shift();
+  }
   return { entries, cursor: entries.length - 1 };
 }
 
