@@ -1,1 +1,0 @@
-{"excludes": [".tools/", "Microsoft/", "frontend/src-tauri/gen/", "backend/.venv/", "frontend/src-tauri/target/", "frontend/dist/", "frontend/node_modules/"]}

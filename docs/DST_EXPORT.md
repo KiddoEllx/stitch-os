@@ -5,7 +5,7 @@
 Use the [installation steps](../README.md) for a fresh checkout. On the prepared machine start in PowerShell.
 
 ```powershell
-Set-Location -LiteralPath 'C:\Users\omarh\Documents\project\stitch-os'
+Set-Location -LiteralPath 'C:\path\to\stitch-os'
 node .\scripts\desktop.mjs
 ```
 

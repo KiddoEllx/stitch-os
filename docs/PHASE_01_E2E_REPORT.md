@@ -76,7 +76,7 @@ The writer is the STITCH OS 0.1.0 Step 1.9 classic encoder with the rounding cor
 
 ## 4. Evidence, performance and fixes
 
-The full run is in **`C:\Users\omarh\Documents\project\stitch-os\.tools\phase01-r1taydr8`**. All files below are relative to this ignored directory. Reruns create a new directory.
+The full run is in **`.tools\phase01-r1taydr8`**. All files below are relative to this ignored directory. Reruns create a new directory.
 
 | Sample | Schema 1 project | Native binary | UTF-8 sheet | Screenshot |
 | --- | --- | --- | --- | --- |
