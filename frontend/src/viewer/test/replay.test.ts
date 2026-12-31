@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import {
+  blankReplay,
+  emptyReplay,
   indexPlan,
   advance,
   sourceAt,
@@ -14,6 +16,32 @@ import plans from "./plans.json";
 
 const hole = indexPlan(plans.hole.view as Preview);
 const mixed = indexPlan(plans.mixed.view as Preview);
+it("accepts both workspace profiles and rejects any other", () => {
+  const view = plans.hole.view as Preview;
+  const blank = blankReplay().source!;
+  expect(blank.profile).toBe("workspace-v2");
+  const design = {
+    ...blank.design,
+    id: view.design_id,
+    revision: view.revision,
+  };
+  for (const profile of ["workspace-v1", "workspace-v2"] as const) {
+    expect(
+      indexPlan({ ...view, edit_source: { profile, design } }).source?.profile,
+    ).toBe(profile);
+    expect(emptyReplay({ ...blank, profile } as never).source?.profile).toBe(
+      profile,
+    );
+  }
+  const profile = "workspace-v3" as never;
+  expect(() =>
+    indexPlan({ ...view, edit_source: { profile, design } }),
+  ).toThrow(/Invalid plan/);
+  expect(() => emptyReplay({ ...blank, profile } as never)).toThrow(
+    /Invalid plan/,
+  );
+});
+
 it("keeps independent source paths, curves, manual positions and color IDs in order", () => {
   const a = { x: 0, y: 0 },
     b = { x: 4, y: 3 },

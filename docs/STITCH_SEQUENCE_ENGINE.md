@@ -56,6 +56,8 @@ A prepared effective polygon is cached per used Tatami component. Both the compl
 
 Anchoring travels out and back along the first source segment at entry or the last at exit. The excursion is bounded by available length, requested tie length and any additional ceiling. A rounding overshoot retries with half the excursion. A tip coincident with the anchor at schema resolution or outside the effective fill is insufficient. TIE_OMITTED warns or INSUFFICIENT_TIE_SPACE fails. Backtracking returns to the exact endpoint. Ties occur at run boundaries, never automatically on every uncut row. This computational strategy has no physical sew-out validation.
 
+The engine defaults stay off. The desktop chooses ties through its [workspace profile](STITCH_VISUALIZATION.md#file-format): `workspace-v1` uses `SequenceOptions()` and `workspace-v2` uses `SequenceOptions(tie_in=True, tie_off=True)`. Both leave strict_ties False, so an omitted tie remains a TIE_OMITTED warning in the viewer. A 20 mm line at 2.5 mm pitch has 8 stitches in v1 and 12 in v2.
+
 ## Replay, provenance and statistics
 
 sources.py binds and checks the source snapshots. transitions.py builds the commands and contiguous half-open ranges. engine.py validates the plan and independently advances a replay cursor over actual commands. It checks starting positions, threads, original targets, role and payload, attachment, jump segments, protected travel, tie returns, final state and termination. Invalid plans and mismatches fail atomically. The [tests](../backend/tests/stitch_sequence) include deliberately faulty assembly as well as corrupted persisted plans.

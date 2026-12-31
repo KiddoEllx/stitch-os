@@ -8,6 +8,8 @@
 
 ## Scope implemented
 
+- A correction after Step 3.8 adds [Lock stitches](STITCH_VISUALIZATION.md#lock-stitches). New blank designs use profile `workspace-v2` with a tie-in and tie-off at each thread start and end. Built-in examples and existing files stay on `workspace-v1` without ties. One whole-design switch changes the profile as an undoable edit. Decision 046 covers the frozen profiles. The DST encoder, stitch generators, dependencies and database are unchanged. This is not roadmap Step 3.9.
+
 - Step 3.8 adds [Color Separation](STITCH_VISUALIZATION.md#color-separation) to Edit Image in Design outlines and Both. Each quantized color has a source count, coverage percentage, visibility control and temporary Solo preview. Apply saves only the visibility choices. Decision 044 covers disjoint full-resolution assignments, palette changes and [version 8](STITCH_VISUALIZATION.md#file-format). Projects through version 7 load with every color visible.
 
 - Step 3.7 adds [Color Quantization](STITCH_VISUALIZATION.md#color-quantization) to Edit Image in Design outlines and Both. It defaults Off with a starting maximum of eight colors. Synchronized controls accept 2–32 whole colors. The editor shows the used count, ordered swatches and transparency. Reset leaves upstream edits intact. Decision 043 covers weighted median cut and reuse of the masked crop. [Version 7](STITCH_VISUALIZATION.md#file-format) stores one extra byte beyond version 6 when enabled. Projects through version 6 open with quantization Off.
@@ -86,6 +88,20 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 ## Automated tests on GitHub
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+
+## Lock stitch verification
+
+Run on 2026-12-31 on Windows 10 (build 19045), on branch `feat/lock-stitches`.
+
+- A 20 mm line at 2.5 mm pitch gives 8 stitches and a 539-byte DST in v1. In v2 it gives 12 stitches and 551 bytes, with X at 5, 0, 25, 50, 75, 100, 125, 150, 175, 200, 195 and 200 in 0.1 mm units.
+- The Zellige star stays at 1,964 stitches and 7,547 bytes in v1. In v2 it has 2,280 stitches, 8,495 bytes, 79 tie-ins and 79 tie-offs. Trims stay at 78.
+- A [v1 fixture](../backend/tests/workspace_v1.stitchos) saved by the previous code opens and saves to identical bytes. So did the workspace of all 31 distinct valid projects up to 3 MB from earlier local evidence, 17 of them inside image containers. The previous code rejected a new v2 file and opened the v1 file.
+- [Tests](../backend/tests/test_lock_stitches.py) cover profile retention through each edit type, save, reopen, restoration, blank and hidden designs, and rejection of mixed or altered profile, option and plan combinations.
+- All 505 Python tests, 144 frontend tests and 27 Rust tests passed, with pip check, Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy. The final frontend run was split into two processes alongside the Python and Rust checks. Four Viewer tests failed in it. The one logged failure was a 5 s timeout and the log did not keep the other three. The unchanged file then passed all 60 tests alone.
+- `.\tests\reference.ps1` exited 0 in [local evidence](../.tools/reference-c2791341b4e94d84844652f393960515/). The native line had 12 stitches and 4 tie stitches. The switch gave 8 and 0, and Undo restored 12 and 4. The exported DST decoded to the 12 positions above.
+- `.\tests\phase02.ps1 -NativeOnly` exited 0 in [local evidence](../.tools/phase02-b4d1361015844047ab239ded20ebd98f/). The new blank design was v2 through save, relaunch, autosave and recovery. The prepared mixed and 100,000-stitch projects stayed v1.
+- Expected values changed in two places, both because blank designs now start on v2. `tests/reference.mjs` expects 12 stitches and 4 ties instead of 8 and 0. `tests/reference.ps1` expects 12 decoded positions instead of 8. `tests/phase02.mjs` made no assumption about ties and is unchanged.
+- **Limitations:** older builds cannot open v2 files. Holding strength on fabric is not verified. No valid design has produced an omitted tie, so that warning was tested with a forced tie limit and simulated viewer data. The optional image stages of `reference.ps1`, `phase01.ps1`, the benchmarks, a 100,000-stitch v2 design, release builds and Windows 11 were not run.
 
 ## Step 3.8 verification
 

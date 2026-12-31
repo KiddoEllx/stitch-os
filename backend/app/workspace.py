@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from app.domain.plan import StitchPlan
 from app.domain.serialization import parse_document
-from app.engines.plan_review import MAX_COMMANDS, EditSource, PlanSnapshot
+from app.engines.plan_review import MAX_COMMANDS, EditSource, PlanSnapshot, Profile
 from app.preview import RUNNING, SATIN, SEQUENCING, TATAMI, regenerate
 
 MAX_WORKSPACE = 16 * 1024 * 1024
@@ -26,12 +26,12 @@ def _document(data: bytes) -> dict:
     return doc
 
 
-def _options() -> dict:
+def _options(profile: Profile) -> dict:
     return {
         "running": RUNNING.model_dump(mode="json"),
         "satin": SATIN.model_dump(mode="json"),
         "tatami": TATAMI.model_dump(mode="json"),
-        "sequencing": SEQUENCING.model_dump(mode="json"),
+        "sequencing": SEQUENCING[profile].model_dump(mode="json"),
     }
 
 
@@ -90,7 +90,7 @@ def _encode(source: EditSource, plan: StitchPlan | None) -> bytes:
         {
             "workspace_version": 1,
             "source": source.model_dump(mode="json"),
-            "options": _options(),
+            "options": _options(source.profile),
             "stitch_plan": plan.model_dump(mode="json") if plan else None,
         },
         ensure_ascii=False,
@@ -123,8 +123,13 @@ def open_workspace(data: bytes) -> PlanSnapshot | EditSource:
     doc = _document(data)
     if not _same(doc.get("workspace_version"), 1):
         raise ValueError("Unsupported workspace version. Expected .stitchos version 1.")
-    if doc.keys() != {"workspace_version", "source", "options", "stitch_plan"} or not _same(
-        doc["options"], _options()
+    raw_source = doc.get("source")
+    profile = raw_source.get("profile") if isinstance(raw_source, dict) else None
+    if (
+        doc.keys() != {"workspace_version", "source", "options", "stitch_plan"}
+        or not isinstance(profile, str)
+        or profile not in SEQUENCING
+        or not _same(doc["options"], _options(profile))
     ):
         raise ValueError("Incomplete or unsupported workspace settings.")
     raw = doc["stitch_plan"]
@@ -132,12 +137,12 @@ def open_workspace(data: bytes) -> PlanSnapshot | EditSource:
     if isinstance(commands, list) and len(commands) > MAX_COMMANDS:
         raise ValueError(f"Viewer limit is {MAX_COMMANDS:,} commands.")
     try:
-        source = EditSource.model_validate(doc["source"])
+        source = EditSource.model_validate(raw_source)
         plan = StitchPlan.model_validate(raw) if raw is not None else None
     except ValidationError as exc:
         raise ValueError("Invalid workspace source, references or plan.") from exc
     # Require every durable field, including default-valued and optional settings.
-    if not _same(source.model_dump(mode="json"), doc["source"]) or (
+    if not _same(source.model_dump(mode="json"), raw_source) or (
         plan and not _same(plan.model_dump(mode="json"), raw)
     ):
         raise ValueError("Incomplete workspace source or plan.")

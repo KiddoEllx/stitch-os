@@ -23,7 +23,7 @@ from app.engines.dst import encode
 from app.engines.plan_review import EditSource
 from app.infrastructure.database import Database
 from app.layers import LayerEdit
-from app.preview import MAX_BYTES, Preview, example, open_project, regenerate
+from app.preview import MAX_BYTES, Preview, ProfileEdit, example, open_project, regenerate
 from app.properties import PropertyEdit
 from app.threads import ThreadEdit
 from app.transforms import PathEdit, Transform
@@ -89,6 +89,7 @@ def create_app(settings: Settings) -> FastAPI:
             "layers",
             "properties",
             "threads",
+            "profile",
             "restore",
             "dst",
             "dst-strict",
@@ -133,6 +134,7 @@ def create_app(settings: Settings) -> FastAPI:
                     "layers": LayerEdit,
                     "properties": PropertyEdit,
                     "threads": ThreadEdit,
+                    "profile": ProfileEdit,
                     "restore": EditSource,
                 }
                 if kind == "workspace":
@@ -149,6 +151,8 @@ def create_app(settings: Settings) -> FastAPI:
                     return Response("Invalid editable workspace.", 422)
                 if kind == "restore":
                     return Response("Invalid workspace history source.", 422)
+                if kind == "profile":
+                    return Response("Invalid lock stitch setting.", 422)
                 if kind == "threads":
                     return Response("Check the thread name, RGB channels and selection.", 422)
                 if kind == "properties":

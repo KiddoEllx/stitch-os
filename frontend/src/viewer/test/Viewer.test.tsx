@@ -2266,3 +2266,84 @@ it("discards a delayed preflight on policy change or same-revision replacement",
     "discard_dst",
   ]);
 });
+
+const lockSwitch = () => screen.getByRole("switch", { name: "Lock stitches" });
+function withProfile(
+  profile: "workspace-v1" | "workspace-v2",
+  revision: number,
+  codes: string[] = [],
+): Loaded {
+  const data = editable(revision);
+  return {
+    ...data,
+    replay: {
+      ...data.replay,
+      source: { ...data.replay.source!, profile },
+      diagnostics: codes.map((code) => ({ code, message: "No room" })),
+    },
+  };
+}
+
+it("switches lock stitches as one undoable edit and reports ties that do not fit", async () => {
+  mockSurface();
+  vi.stubGlobal("Path2D", class {});
+  const { revision } = initial.replay;
+  const off = withProfile("workspace-v1", revision);
+  const on = withProfile("workspace-v2", revision + 1, [
+    "TIE_OMITTED",
+    "TIE_OMITTED",
+  ]);
+  vi.mocked(load)
+    .mockReset()
+    .mockResolvedValueOnce(off)
+    .mockResolvedValueOnce(on)
+    .mockResolvedValueOnce(off);
+  render(<Viewer />);
+  await screen.findByLabelText("Sample stitch preview");
+  expect(lockSwitch()).not.toBeChecked();
+  expect(lockSwitch()).toBeDisabled();
+  fireEvent.click(button("Both"));
+  expect(lockSwitch()).toBeEnabled();
+  fireEvent.click(lockSwitch());
+  await waitFor(() => expect(lockSwitch()).toBeChecked());
+  expect(vi.mocked(load).mock.calls[1]![2]).toEqual({
+    source: off.replay.source,
+    revision,
+    profile: "workspace-v2",
+  });
+  expect(screen.getByText(/2 ties do not fit and were left out/)).toBeVisible();
+  expect(screen.getAllByText("TIE_OMITTED · No room")).toHaveLength(2);
+  expect(screen.getByText("Unsaved")).toBeVisible();
+  fireEvent.click(button("Undo Turn on lock stitches"));
+  await waitFor(() => expect(lockSwitch()).not.toBeChecked());
+  expect(vi.mocked(load).mock.calls[2]![3]).toEqual(off.replay.source);
+  expect(screen.queryByText("Unsaved")).toBeNull();
+  expect(screen.queryByText(/left out/)).toBeNull();
+  expect(button("Redo Turn on lock stitches")).toBeEnabled();
+});
+
+it("starts blank designs with lock stitches and rolls back an edit that loses them", async () => {
+  await drawingCanvas();
+  expect(lockSwitch()).toBeChecked();
+  const source = blankReplay().source!;
+  vi.mocked(load).mockResolvedValueOnce({
+    input: "blank",
+    snapshot: new ArrayBuffer(0),
+    replay: emptyReplay({
+      profile: "workspace-v1",
+      design: { ...source.design, revision: 1 } as never,
+    }),
+  });
+  tab("Layers");
+  fireEvent.click(screen.getByText("New layer"));
+  await screen.findByText(/Edit rolled back.*lock stitch setting/);
+  tab("Inspector");
+  expect(lockSwitch()).toBeChecked();
+  expect(screen.getByLabelText("Undo")).toBeDisabled();
+});
+
+it("offers no lock stitch switch for imports without regeneration settings", async () => {
+  render(<Viewer />);
+  await screen.findByRole("heading", { name: "Sample" });
+  expect(screen.queryByRole("switch")).toBeNull();
+});

@@ -108,6 +108,10 @@ export function actionName(change: Change) {
     return change.create_tatami
       ? "Create Tatami copy"
       : "Edit stitch properties";
+  if ("profile" in change)
+    return change.profile === "workspace-v2"
+      ? "Turn on lock stitches"
+      : "Turn off lock stitches";
   if ("thread_action" in change)
     return {
       create: "Create thread",

@@ -34,7 +34,9 @@ export async function load(
             ? "properties"
             : "thread_action" in edit
               ? "threads"
-              : "transform"
+              : "profile" in edit
+                ? "profile"
+                : "transform"
       : typeof input === "string"
         ? input
         : "project";

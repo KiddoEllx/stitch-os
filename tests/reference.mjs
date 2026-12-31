@@ -197,12 +197,23 @@ export async function trace({
   await rev(1);
   record(
     "Pen trace",
-    [8, 0, 2.5, -10, 10],
+    // 8 pitch stitches plus a two-stitch tie at each end (workspace-v2 default).
+    [12, 4, 2.5, -10, 10],
     await evaluate(`(()=>{
     const p=probe.plan, o=p.source.design.layers[0].objects[0], s=o.source_geometry.segments[0];
     return [p.penetrations.length,p.ties,o.parameters.stitch_length_mm,s.start.x,s.end.x];
   })()`),
   );
+  const ties = () =>
+    evaluate(
+      `[probe.plan.source.profile,probe.plan.penetrations.length,probe.plan.ties,document.querySelector('[role=switch]').checked]`,
+    );
+  await click("[role=switch]");
+  await rev(2);
+  record("lock stitches off", ["workspace-v1", 8, 0, false], await ties());
+  await button("Undo Turn off lock stitches");
+  await rev(1);
+  record("lock stitches undo", ["workspace-v2", 12, 4, true], await ties());
   await button("Points");
   await screenshot("trace-both");
   await press("Select");

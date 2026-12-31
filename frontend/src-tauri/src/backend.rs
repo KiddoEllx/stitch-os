@@ -26,6 +26,7 @@ impl Session {
                 | "layers"
                 | "properties"
                 | "threads"
+                | "profile"
                 | "restore"
                 | "project"
                 | "workspace"
@@ -322,6 +323,17 @@ mod tests {
             palette["palette"]["threads"][0]["color"]
         );
         assert!(session.preview("threads", b"{}").is_err());
+        let ties = serde_json::json!({
+            "source": view["edit_source"], "revision": view["revision"],
+            "profile": "workspace-v2"
+        });
+        let bytes = session
+            .preview("profile", &serde_json::to_vec(&ties).unwrap())
+            .unwrap();
+        let locked: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(locked["edit_source"]["profile"], "workspace-v2");
+        assert_eq!(locked["provenance"][0]["role"], "TIE_IN");
+        assert!(session.preview("profile", b"{}").is_err());
         let restored = session
             .preview(
                 "restore",

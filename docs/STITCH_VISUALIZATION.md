@@ -73,7 +73,7 @@ The inspector reports movement spans, including the initial position. For exampl
 1. Open a blank or editable design on Windows. Choose **Import Reference Image** and select one local still PNG or JPEG. The Inspector shows the oriented pixel dimensions. Import switches Stitches to Both. The control is unavailable for read-only schema 1 projects.
 2. The image starts at (0, 0) mm, 100 mm wide and 65% opacity. Enter **Center X**, **Center Y** or **Width** in millimeters. Enter or leaving the field applies a valid number. Escape reverts the field. Centers allow ±1,000,000 mm and width allows 0.001 to 1,000,000 mm. Height follows the oriented aspect ratio. For example, 1,200 × 600 px at 60 mm spans 60 × 30 mm. File DPI does not set the physical size.
 3. In **Design outlines** and **Both**, Fit includes the visible image, even on a blank canvas. A fitted camera follows placement changes. Zoom or pan to keep a manual camera while adjusting the reference. Y increases upward. **Reset placement** restores center and width. **Hide** preserves the image and placement; **Show** reveals it again. Stitches view always omits the image.
-4. Trace with **Pen**. For a 20 mm line, turn on 5 mm grid snapping, set the Running length to 2.5 mm, click (−10, 0) and (10, 0), then **Finish open**. With ties off this gives eight sewn movements. Hide or remove the reference, save the project and choose **Export DST**.
+4. Trace with **Pen**. For a 20 mm line, turn on 5 mm grid snapping, set the Running length to 2.5 mm, click (−10, 0) and (10, 0), then **Finish open**. New blank designs have [Lock stitches](#lock-stitches) on, so this gives twelve sewn movements: eight along the line and two at each end. With the switch off it gives eight. Hide or remove the reference, save the project and choose **Export DST**.
 
 **Session only** is the default. A successful replacement resets the image controls. Canceling or failing an import keeps the previous image. Session-only changes stay outside history and persistence. Reimport after reopening. A reference cannot enable export on a blank design.
 
@@ -216,6 +216,14 @@ In **Both** or **Design outlines**, select an object on the canvas or in **Layer
 
 **Apply** submits one edit and shows the actual change in sewn movements. **Cancel** or Escape in the form discards the draft. Changing selection or leaving the panel also clears unapplied fields. Export is blocked during a draft or regeneration. A rejected edit restores the prior settings and plan. Changes are session-only. Underlay settings are preserved and have no editing controls.
 
+### Lock stitches
+
+The **Lock stitches** switch in **Inspector** applies to the whole design. When on, the sequencer adds a two-stitch tie of up to 0.5 mm at each thread start and before each trim, thread change and END. New blank designs start with it on. Built-in examples and files saved before the switch existed start with it off and keep their exact stitches until you change it.
+
+Use **Both** or **Design outlines** to change it. Each change regenerates the plan as one edit, so Undo, Redo and Unsaved work as usual. If a tie does not fit, the plan omits it. The panel shows how many were left out and **Warnings** lists each `TIE_OMITTED`. Schema 1 imports have no regeneration settings and show no switch.
+
+DST export writes the ties already in the plan and never adds its own. Tie length and position are computational choices. Their holding strength on fabric is not verified.
+
 ## Thread color manager
 
 Open **Threads** beside **Properties**. Use **Both** or **Design outlines** for editing. **Stitches** and legacy projects without regeneration settings allow inspection and export only. Search the project palette by name, ID, HEX, manufacturer or catalog number. Counts include hidden objects. If the review hierarchy is unavailable, usage is marked unavailable.
@@ -267,7 +275,16 @@ The session keeps up to 51 states. A 32 MiB budget covers serialized sources and
 
 ### File format
 
-Version 1 is UTF-8 JSON, up to 16 MiB. Required fields are `workspace_version` (integer 1), `source` (`profile: "workspace-v1"` and the full design), `options` (Running, Satin, Tatami and sequencing settings) and `stitch_plan` (a finalized schema 1 plan, or `null` for blank or fully hidden designs). Options must match the supported profile. Tatami resolves null phase to half the row spacing and selects distribution from stagger. Traversal lives in path and rail order, directed rungs and entry/exit coordinates. IDs, revisions, layers, ordered objects, locks, visibility, palette, geometry and parameters are retained. History, selection, ruler guides, display preferences and export choices stay outside the file.
+Version 1 is UTF-8 JSON, up to 16 MiB. Required fields are `workspace_version` (integer 1), `source` (`profile` and the full design), `options` (Running, Satin, Tatami and sequencing settings) and `stitch_plan` (a finalized schema 1 plan, or `null` for blank or fully hidden designs). Options must match the profile exactly. Tatami resolves null phase to half the row spacing and selects distribution from stagger. Traversal lives in path and rail order, directed rungs and entry/exit coordinates. IDs, revisions, layers, ordered objects, locks, visibility, palette, geometry and parameters are retained. History, selection, ruler guides, display preferences and export choices stay outside the file.
+
+The profile selects the sequencing options. Files with any other combination are rejected.
+
+| Profile | Lock stitches | Used by |
+| --- | --- | --- |
+| `workspace-v1` | `tie_in` and `tie_off` false | Built-in examples, all files saved before v2 and designs with the switch off |
+| `workspace-v2` | `tie_in` and `tie_off` true, `tie_length_mm` 0.5, `strict_ties` false | New blank designs and designs with the switch on |
+
+All other options are identical. `workspace_version` stays 1 and v1 files keep their exact bytes. **Older builds cannot open v2 files**, including v2 projects inside the image containers below. They reject the unknown profile without changing the file. To share a design with an older build, turn Lock stitches off and save a copy. Its thread ends are then not tied.
 
 Versions 2–8 are binary containers for embedded references. Numbers are little-endian. No sidecar, source path, bitmap or history is stored. Version 2 uses H = 52 bytes for a full, unreflected and unrotated image with the original proportions locked. Version 3 (H = 80 bytes) adds crop and transform settings. Both load with neutral enhancements. Version 4 (H = 120 bytes) includes the same transform fields plus five enhancement values. Version 5 (H = 122 bytes) adds the selected filter and strength, even at 0%. Versions 1–4 open with noise reduction Off. Version 6 (H = 128 bytes) adds a pick, including when suspended. Versions 1–5 open with removal Off. Version 7 (H = 129 bytes) adds the maximum color count. Versions 1–6 load with quantization Off. Version 8 (H = 130 + 3K bytes) stores K hidden colors. Versions 1–7 start with all colors visible. Writers use the smallest compatible version. For readers through version 7, reset separation and save a copy. For readers through version 6, also reset quantization. For readers through version 5, also reset background removal. For readers through version 4, also set Noise Reduction to Off.
 
