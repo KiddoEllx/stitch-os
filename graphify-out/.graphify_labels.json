@@ -1,11 +1,8 @@
 {
-  "2": "Running stitch generation",
   "4": "Bézier curves and bounds",
   "5": "Architecture and development decisions",
   "6": "Project serialization and plans",
-  "7": "Editable embroidery objects",
   "9": "Rust backend supervision",
-  "10": "Domain value types",
   "12": "Tauri application configuration",
   "13": "TypeScript compiler settings",
   "14": "Geometry and hoop constraints",
