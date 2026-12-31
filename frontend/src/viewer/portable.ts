@@ -7,12 +7,15 @@ import {
   validRemoval,
   validColorLimit,
   validSeparation,
+  validCleanup,
+  isColorWidth,
   rgbBytes,
 } from "./imageGeometry";
 import { controls, enhanced, neutral, validEnhancement } from "./enhancement";
 
-const headers = [0, 0, 52, 80, 120, 122, 128, 129, 130] as const;
+const headers = [0, 0, 52, 80, 120, 122, 128, 129, 130, 131] as const;
 function version(image: Reference) {
+  if (image.minColorWidth) return 9;
   if (image.hiddenColors) return 8;
   if (image.maxColors !== undefined) return 7;
   if (image.removal) return 6;
@@ -55,6 +58,7 @@ export async function portableSnapshot(
 ) {
   const { raster, x, y, width, opacity, visible } = image;
   if (!validSeparation(image)) throw Error("Invalid color separation.");
+  if (!validCleanup(image)) throw Error("Invalid minimum color width.");
   const headerBytes = headerSize(image);
   const prefix = new Uint8Array(headerBytes);
   prefix.set(magic);
@@ -111,6 +115,8 @@ export async function portableSnapshot(
     prefix[129] = image.hiddenColors.length;
     prefix.set(image.hiddenColors.flatMap(rgbBytes), 130);
   }
+  // Last header byte in version 9. A zero hidden count is allowed there.
+  if (image.minColorWidth) prefix[headerBytes - 1] = image.minColorWidth;
   // The native writer validates the original and fills the CRC before replacement.
   const packet = new Uint8Array(
     headerBytes + raster.original.size + bytes.byteLength,
@@ -130,8 +136,8 @@ export async function unpackProject(
   if (!magic.every((b, i) => bytes[i] === b)) return { response: result };
   const base = headers[bytes[8] ?? 0];
   if (!base) throw Error("Invalid embedded image.");
-  const count = base === 130 ? (bytes[129] ?? 0) : 0;
-  if (base === 130 && (count < 1 || count > 32))
+  const count = base >= 130 ? (bytes[129] ?? 0) : 0;
+  if (count > 32 || (base === 130 && !count))
     throw Error("Invalid color separation.");
   const headerBytes = base + 3 * count;
   if (result.byteLength < headerBytes + 16)
@@ -199,6 +205,9 @@ export async function unpackProject(
     : undefined;
   if (hiddenColors?.some((hex, i) => i > 0 && hex <= hiddenColors[i - 1]!))
     throw Error("Invalid color separation.");
+  const minColorWidth = base === 131 ? bytes[headerBytes - 1] : undefined;
+  if (minColorWidth !== undefined && !isColorWidth(minColorWidth))
+    throw Error("Invalid minimum color width.");
   const transform =
     headerBytes >= 80
       ? {
@@ -224,6 +233,7 @@ export async function unpackProject(
       removal,
       maxColors,
       hiddenColors,
+      minColorWidth,
       raster,
       x: header.getFloat64(24, true),
       y: header.getFloat64(32, true),

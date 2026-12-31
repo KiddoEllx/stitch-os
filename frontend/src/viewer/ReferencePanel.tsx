@@ -225,6 +225,9 @@ export function ReferencePanel({
                       : image.removal
                         ? "Background removal applied"
                         : "Enhancements applied"}
+              {!enhancement.pending && image.minColorWidth
+                ? ` · minimum width ${image.minColorWidth} px`
+                : ""}
             </div>
           )
         )}

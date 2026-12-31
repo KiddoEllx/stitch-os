@@ -2,11 +2,13 @@
 
 **Phase 03 — Image Processing**
 
-**Step 3.8 — Non-destructive color separation**
+**Step 3.9 — Non-destructive thin color cleanup**
 
 **Application version 0.1.0**
 
 ## Scope implemented
+
+- Step 3.9 adds [Minimum color width](STITCH_VISUALIZATION.md#minimum-color-width) to Edit Image → Color Quantization. It is Off by default and accepts 3, 5 or 7 source pixels. Thin color areas take the nearest surviving color on the full-resolution labels, before separation and preview reduction. The panel shows changed and left pixel counts and warns that thin artwork lines can disappear. Decision 047 covers the rule and [version 9](STITCH_VISUALIZATION.md#file-format). Projects through version 8 load with it Off, and files without it keep their exact bytes. No vectorization, embroidery objects or dependencies were added.
 
 - A correction after Step 3.8 adds [Lock stitches](STITCH_VISUALIZATION.md#lock-stitches). New blank designs use profile `workspace-v2` with a tie-in and tie-off at each thread start and end. Built-in examples and existing files stay on `workspace-v1` without ties. One whole-design switch changes the profile as an undoable edit. Decision 046 covers the frozen profiles. The DST encoder, stitch generators, dependencies and database are unchanged. This is not roadmap Step 3.9.
 
@@ -103,6 +105,19 @@ Run on 2026-12-31 on Windows 10 (build 19045), on branch `feat/lock-stitches`.
 - Expected values changed in two places, both because blank designs now start on v2. `tests/reference.mjs` expects 12 stitches and 4 ties instead of 8 and 0. `tests/reference.ps1` expects 12 decoded positions instead of 8. `tests/phase02.mjs` made no assumption about ties and is unchanged.
 - **Limitations:** older builds cannot open v2 files. Holding strength on fabric is not verified. No valid design has produced an omitted tie, so that warning was tested with a forced tie limit and simulated viewer data. The optional image stages of `reference.ps1`, `phase01.ps1`, the benchmarks, a 100,000-stitch v2 design, release builds and Windows 11 were not run.
 
+## Step 3.9 verification
+
+- **Cause of the faint line, confirmed before any change.** The unmodified Rust pipeline ran on the 81,363-byte `large.jpg` from the Step 3.8 evidence. At (2100, 400) the JPEG has a one-pixel blended edge, RGB (54, 38, 49), between the orange rectangle and the background. Its green value is 41 away from the picked (47, 79, 78), so removal at tolerance 24 keeps it and quantization assigns it to #507F94. At tolerance 45 it is removed. Separation was correct.
+- With the setting Off the four counts stay 446,744 / 65,083 / 263,707 / 239,996. At width 3 they are 447,577 / 61,429 / 263,723 / 242,801, with 6,493 pixels changed and none left.
+- In the corner (x ≥ 1797, y < 403) width 3 cut #507F94 from 1,016 to 11 pixels. The earlier Python prototype reported 10. An independent NumPy version of the written rule matched Rust on every pixel and also gave 11. Breaking ties in scan order instead of palette order gave 10, so one equally distant pixel explains the difference. Nine of the 11 form a real 3 × 3 patch in the image corner. Widths 5 and 7 left none.
+- Rust fixtures cover a 1 px and a 2 px line disappearing, a 3 px line surviving at 3 and disappearing at 5, partial alpha, hidden RGB, transparency as a barrier, unreachable specks, dropped colors, invalid widths and version 9 framing. Sixty seeded random images matched a naive implementation of the rule twice each. All 32 Rust tests passed, with cargo fmt, locked check and Clippy with warnings denied.
+- All 148 frontend tests passed in one run without other suites. SHA-256 values of version 2–8 files, recorded with the old writer, still match. ESLint, TypeScript and the Vite build passed. All 505 Python tests, pip check and Ruff passed.
+- `prettier --check` exited 1 for nine files that this step did not change. Git had just checked them out with CRLF during the pull (`core.autocrlf=true`). Their committed copies use LF, and the same check with `--end-of-line auto` passed for all files.
+- `.\tests\reference.ps1 -Separate` ran once, 2026-12-31 23:53:33 to 2027-01-01 00:00:03 (UTC+01:00), and exited 0. All three stages passed with clean shutdowns in [local evidence](../.tools/reference-8246fc5da98f4f49b12bc9f09df5eb0f/). The new edge check counts visible preview pixels around the hidden orange rectangle: 651 with the setting Off, 6 at width 3. Compare [before](../.tools/reference-8246fc5da98f4f49b12bc9f09df5eb0f/separation-hidden.png) and [after](../.tools/reference-8246fc5da98f4f49b12bc9f09df5eb0f/thin-cleaned.png).
+- [The same run](../.tools/reference-8246fc5da98f4f49b12bc9f09df5eb0f/separate/viewer.json) checked Cancel, Undo, Redo, the version 9 CRC, and unchanged original, workspace, DST and thread sheet bytes. [Recovery](../.tools/reference-8246fc5da98f4f49b12bc9f09df5eb0f/separaterecover/viewer.json) reproduced the version 9 file without the external JPEG, and resetting the width returned the exact version 8 file. The headers and images of the new version 6–8 files equal those from the Step 3.8 run. Their workspaces differ because new blank designs now have lock stitches.
+- **Cost at 8,388,608 pixels, development build.** On the desktop with 32 colors, nine changes to 3, 5 or 7 took 2,961–3,288 ms (median 3,089.5 ms) and three changes to Off took 2,197–2,482 ms (median 2,432 ms). None repeated denoising or masking. This run was slower overall than Step 3.8: the cold pass took 13,326 ms instead of 8,558 ms and visibility changes 946 ms instead of 583 ms. The reason was not investigated. In Rust alone, one timing each: a grid image took 628 ms Off and 616–905 ms on, noise took 887 ms Off and 1,208–1,331 ms on.
+- **Not checked:** release timing, Windows 11, physical sew-out, the effect on photographs or real customer artwork, the engine benchmarks, and the other `reference.ps1`, `phase01.ps1` and `phase02.ps1` runs. Cleanup on the noisy limit image changed 3.2–4.0 million pixels, so noisy images need a visual check. Older builds cannot open version 9.
+
 ## Step 3.8 verification
 
 - The Step 3.7 checkout and roadmap had no later implementation. Step 3.8 adds reference visibility only. No embroidery objects, thread assignments, region segmentation or generated stitches are created.
@@ -112,7 +127,7 @@ Run on 2026-12-31 on Windows 10 (build 19045), on branch `feat/lock-stitches`.
 - [Separation checks](../.tools/reference-00b6e7cad2bf43f6b8068edbef6f4d89/separate/viewer.json) found the same four colors as Step 3.7. Hiding #FF4B07 cleared the sampled orange point and kept the sampled flower point. Solo showed only the orange point, and Apply restored the saved eye choices. Undo and Redo restored the clean and dirty states without another replay load. Version 8 retained the original JPEG and workspace bytes, and its CRC matched. The DST and thread sheet matched baseline.
 - With the external JPEG removed, [recovery and reopening](../.tools/reference-00b6e7cad2bf43f6b8068edbef6f4d89/separaterecover/viewer.json) reproduced the saved bytes and visibility. Escape discarded a reset. Applying Reset Color Separation returned the exact version 7 file. The reopened DST and thread sheet matched baseline.
 - Development timings used the 2,048 × 4,096 JPEG. The cold bilateral, removal and quantization pass took 8,558.3 ms. Ten count changes took 748.9–1,640.0 ms (median 980.3 ms). Ten visibility changes took 549.0–613.1 ms (median 583.3 ms) and repeated no denoising, masking or quantization.
-- **Open observation:** with orange hidden, [the capture](../.tools/reference-00b6e7cad2bf43f6b8068edbef6f4d89/separation-hidden.png) shows a faint thin line along the bottom edge of the former orange rectangle. The automated check samples three points and does not cover edges. Blended edge pixels assigned to another palette color are a possible cause, not a confirmed one. No code was changed.
+- **Faint line, explained in Step 3.9:** with orange hidden, [the capture](../.tools/reference-00b6e7cad2bf43f6b8068edbef6f4d89/separation-hidden.png) shows a thin line along the bottom edge of the former orange rectangle. The JPEG has a blended edge one pixel wide that background removal keeps and quantization assigns to #507F94. The color separation code was correct. See [Step 3.9 verification](#step-39-verification).
 - This run did not repeat the full frontend or Python suites. Release timing, Windows 11 and physical sew-out remain unverified.
 
 ## Step 3.7 verification
@@ -481,4 +496,4 @@ Regression tests guard three findings during development. Ordered collections re
 
 ## Next planned work
 
-Stop after Step 3.8. Step 3.9 awaits separate authorization.
+Stop after Step 3.9. The roadmap lists no later Phase 03 step. Further work awaits separate authorization.

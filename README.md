@@ -159,6 +159,8 @@ For Step 3.4, choose [Edit Image → Enhance](docs/STITCH_VISUALIZATION.md#enhan
 
 Run `.\tests\reference.ps1 -Separate` for Step 3.8. Compare `separation-all.png`, `separation-hidden.png` and `separation-solo.png` for [Color Separation](docs/STITCH_VISUALIZATION.md#color-separation). The printed evidence directory includes visibility timings in `separate\viewer.json` and recovery, export and format checks in `separaterecover\viewer.json`.
 
+For Step 3.9, run the same `-Separate` command. It also hides the orange layer with [Minimum color width](docs/STITCH_VISUALIZATION.md#minimum-color-width) Off and at 3 and counts what stays visible around the orange rectangle. Compare `separation-hidden.png` with `thin-cleaned.png`. To repeat the timings at the pixel limit without the desktop, run `node .\scripts\desktop.mjs cargo test --locked cleanup_at_the_pixel_limit -- --ignored --nocapture`.
+
 Run `.\tests\reference.ps1 -Quantize` for Step 3.7. [Color Quantization](docs/STITCH_VISUALIZATION.md#color-quantization) starts Off. Compare `colors-before.png` and `colors-after.png` in the printed directory. See `quantize\viewer.json` for latency and denoise and mask call counts, and `quantizerecover\viewer.json` for recovery and export checks.
 
 Run `.\tests\reference.ps1 -Background` for Step 3.6. In [Edit Image > Background Removal](docs/STITCH_VISUALIZATION.md#background-removal), pick a background pixel and compare Connected with All Matching. The printed evidence directory contains `connected.png`, `all-matching.png`, timings and denoise counts in `background\viewer.json` and recovery results in `backgroundrecover\viewer.json`.

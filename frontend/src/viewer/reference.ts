@@ -20,6 +20,10 @@ export type Removal = Readonly<{
   tolerance: number;
 }>;
 
+// Source pixels. Undefined means Off.
+export const colorWidths = [3, 5, 7] as const;
+export type ColorWidth = (typeof colorWidths)[number];
+
 export type Reference = Partial<ImageTransform> &
   Readonly<{
     raster: Raster;
@@ -32,6 +36,7 @@ export type Reference = Partial<ImageTransform> &
     removal?: Removal;
     maxColors?: number;
     hiddenColors?: readonly string[];
+    minColorWidth?: ColorWidth;
   }>;
 
 export const initialPlacement = { x: 0, y: 0, width: 100 };
@@ -107,6 +112,7 @@ export function referenceKey(image?: Reference) {
     image.removal?.tolerance,
     image.maxColors,
     image.hiddenColors,
+    image.minColorWidth,
   ]);
 }
 
