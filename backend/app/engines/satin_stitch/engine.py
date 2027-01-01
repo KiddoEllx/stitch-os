@@ -11,6 +11,7 @@ from app.domain.geometry import JOIN_TOLERANCE_MM, Point2D, SatinColumn
 from app.domain.parameters import SatinStitchParameters
 from app.domain.plan import Stitch
 from app.engines.running_stitch.models import Severity, Status
+from app.engines.underlay import has_underlay
 from app.geometry import AccuracyError, GeometryError, LimitError
 from app.geometry import _geos as geo
 from app.geometry.bounds import from_points
@@ -27,7 +28,7 @@ from .models import (
     SatinStitchResult,
 )
 from .sampling import Grid, needle, offset, sample
-from .underlay import check_layers, generate_underlay, has_underlay
+from .underlay import check_layers, generate_underlay
 
 _REVISION = TypeAdapter(Revision)
 
@@ -321,7 +322,7 @@ def generate(
         diagnostics = _quality(path, grid, pitch, options, obj)
         commands, lengths = _emit(points, grid, p, options, diagnostics, obj)
         underlay_start, underlay = None, ()
-        if has_underlay(p):
+        if has_underlay(p.underlay):
             underlay_start, underlay, issues = generate_underlay(
                 path,
                 _ribbon(path.sections, path.closed, False),

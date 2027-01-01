@@ -10,6 +10,7 @@ from app.domain.design import EmbroideryObject
 from app.domain.parameters import TatamiFillParameters
 from app.domain.plan import Stitch
 from app.engines.running_stitch.models import Conflict, Severity, Status
+from app.engines.underlay import has_underlay
 from app.geometry import AccuracyError, GeometryError, LimitError
 from app.geometry.bounds import from_points
 from app.geometry.precision import finite
@@ -26,6 +27,7 @@ from .models import (
 )
 from .preparation import Areas, Prepared, check_fragment, crowding, intervals, prepare
 from .sampling import sample, stagger_mm
+from .underlay import check_layers, generate_underlay
 
 _REVISION = TypeAdapter(Revision)
 
@@ -115,6 +117,7 @@ def generate(
             raise Conflict(stage, "Supply TATAMI_FILL parameters")
         p = TatamiFillParameters.model_validate(parameters)
         options = options.resolve(p)
+        check_layers(p, options)
         stage = "INVALID_FILL_GEOMETRY"
         prepared = prepare(source, p, options, issues, obj)
         stage = "NUMERICAL_PRECISION_LIMIT"
@@ -229,6 +232,11 @@ def generate(
         pressure = crowding(rows, minimum, obj)
         if pressure:
             issues.append(pressure)
+        underlay = ()
+        if rows and has_underlay(p.underlay):
+            rid = row_id = iid = None
+            budget = options.maximum_generated_stitches - len(lengths)
+            underlay = generate_underlay(prepared, rows, p, options, budget, issues, obj)
         stats = _statistics(prepared, rows, lengths, adjusted, p, issues)
         return TatamiFillResult(
             Status.WARNING if stats.quality_warnings else Status.SUCCESS,
@@ -241,6 +249,8 @@ def generate(
             tuple(rows),
             prepared.regions,
             stats,
+            underlay,
+            prepared.sources if underlay else (),
         )
     except Conflict as exc:
         issue = FillDiagnostic(

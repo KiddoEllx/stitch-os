@@ -11,6 +11,7 @@ from .models import (
     StaggerMode,
     TatamiFillResult,
     TatamiOptions,
+    UnderlayFragment,
     stagger_pattern,
 )
 
@@ -24,6 +25,7 @@ __all__ = [
     "Status",
     "TatamiFillResult",
     "TatamiOptions",
+    "UnderlayFragment",
     "generate",
     "stagger_pattern",
 ]

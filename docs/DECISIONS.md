@@ -275,3 +275,19 @@ Check out text with LF through `.gitattributes`, because Prettier failed on file
 License the source under MIT, as the owner chose. Anyone may reuse or sell it, and published copies keep that permission. Dependencies keep their own terms, so decision 004 still applies before distributing binaries.
 
 There is no `.env.example`, because nothing loads `.env` files. The README lists the two optional variables.
+
+## 052 · Tatami underlay as separate runs
+
+Generate EDGE_RUN and TATAMI layers in the fill engine and reuse the UNDERLAY role of decision 048. Reject CENTER_RUN and ZIGZAG, which need the two rails of a column. Lane merging, limits and the 0.5 mm default inset move to a module that both engines share.
+
+Satin underlay is one pass that ends at the top start, so nothing may come between them. A fill with holes or several regions cannot be covered by one run without sewing across a gap. Return separate runs and let the sequencer travel and trim between them as it does between rows. Replay therefore accepts travel between underlay runs that carry a region, and stays strict for Satin.
+
+Sew the underlay of every region before the first row. The rows are ordered by scanline and already alternate between regions, so finishing one region at a time would change the top order that existing files hold.
+
+Inset from the boundary before compensation, as for Satin. Underlay regions then have their own numbers, and a comparison with a row region uses coverage instead.
+
+Center the sparse rows in each area at the exact spacing. Aligning them to the shared grid of the top rows could leave a small area with a single row at its edge. Join neighboring rows with a sewn stitch only where it stays inside the inset.
+
+Skip a layer per region rather than for the whole object, because one small region should not remove underlay from a large one. Warn when a part is left out.
+
+The starting values of 3 mm length, 3 mm spacing and 0.5 mm inset are guesses made without a machine. None stays the default. No profile, option, schema field, encoder or dependency changes, and no quality claim is made.

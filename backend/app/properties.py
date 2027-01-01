@@ -108,8 +108,8 @@ def _patch(obj: EmbroideryObject, patch: PropertyPatch) -> EmbroideryObject:
     p = obj.parameters
     changes = patch.model_dump(exclude_unset=True)
     if "underlay" in changes:
-        if not isinstance(p, SatinStitchParameters):
-            raise ValueError("Underlay is available on Satin only.")
+        if not isinstance(p, (SatinStitchParameters, TatamiFillParameters)):
+            raise ValueError("Underlay is available on Satin and Tatami only.")
         changes["underlay"] = _underlay(p.underlay, patch.underlay)
     if isinstance(p, (RunningStitchParameters, TripleRunningParameters)):
         kind = changes.pop("stitch_type", p.stitch_type)

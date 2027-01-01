@@ -2,7 +2,7 @@
 
 **Phase 03 — Image Processing**
 
-**Step 3.9 — Non-destructive thin color cleanup**, followed by **Satin underlay**, brought forward from Phase 06
+**Step 3.9 — Non-destructive thin color cleanup**, followed by **Satin underlay** and **Tatami underlay**, brought forward from Phase 06
 
 **Application version 0.1.0**
 
@@ -10,13 +10,15 @@ Checks for Satin underlay and every earlier step are in the [verification log](h
 
 ## Scope implemented
 
+- After Satin underlay, [Tatami underlay](TATAMI_FILL_ENGINE.md#underlay) was brought forward from Phase 06. Edge run and a sparse Fill at 90° sew before the top rows, and [Properties](STITCH_VISUALIZATION.md#tatami-underlay) offers None, Edge run, Fill and Edge run + Fill with editable length, row spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 052 covers the separate runs. No schema field, dependency, profile, encoder or database changes. See [verification](#tatami-underlay-verification). **Nothing has been tested on fabric.**
+
 - A recovered copy is no longer overwritten by autosave before the first edit, so its original stitches and the warning about them survive another restart. See [verification](#recovery-copies-kept-until-an-edit) and decision 050.
 
 - Files whose saved stitches differ from the current engine now open with regenerated stitches and a warning instead of being refused. Damaged files are still refused. See [verification](#opening-files-with-changed-stitches) and decision 050.
 
 - A correction after Satin underlay stops Edge run from sewing stitches too short for DST, and lets the anchor holding a closed Running seam be moved. See [verification](#short-underlay-stitch-and-seam-correction) and decision 049.
 
-- After Step 3.9, [Satin underlay](SATIN_STITCH_ENGINE.md#underlay) was brought forward from Phase 06. Center run, Edge run and Zigzag sew before the top stitches of the same object, and [Properties](STITCH_VISUALIZATION.md#satin-underlay) offers five choices with editable length, spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 048 covers the separate pass, its role in the plan and the optional `inset_mm` field. No dependency, profile, encoder or database changes. Tatami underlay is a separate step. **Nothing has been tested on fabric.** The dashboard label still names Step 3.9.
+- After Step 3.9, [Satin underlay](SATIN_STITCH_ENGINE.md#underlay) was brought forward from Phase 06. Center run, Edge run and Zigzag sew before the top stitches of the same object, and [Properties](STITCH_VISUALIZATION.md#satin-underlay) offers five choices with editable length, spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 048 covers the separate pass, its role in the plan and the optional `inset_mm` field. No dependency, profile, encoder or database changes. **Nothing has been tested on fabric.** The dashboard label still names Step 3.9.
 
 - Step 3.9 adds [Minimum color width](STITCH_VISUALIZATION.md#minimum-color-width) to Edit Image → Color Quantization. It is Off by default and accepts 3, 5 or 7 source pixels. Thin color areas take the nearest surviving color on the full-resolution labels, before separation and preview reduction. The panel shows changed and left pixel counts and warns that thin artwork lines can disappear. Decision 047 covers the rule and [version 9](STITCH_VISUALIZATION.md#file-format). Projects through version 8 load with it Off, and files without it keep their exact bytes. No vectorization, embroidery objects or dependencies were added.
 
@@ -101,6 +103,23 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
+## Tatami underlay verification
+
+Run on 2027-01-01 on Linux with Python 3.11.18, not on Windows, on branch `feat/tatami-underlay`.
+
+- **Nothing changed with None.** The previous and the new code generated 150 random Satin columns with every underlay choice, 150 random fills with None and the three built-in examples. All 603 hashes of plan and DST matched, with and without ties. The solid and hole reference files stay at 692 and 728 bytes.
+- [Engine tests](../backend/tests/tatami_fill/test_underlay.py) cover a solid rectangle, a hole, two regions, 45° and very small shapes: containment, order, stitch limits and repeatability. [Workspace tests](../backend/tests/test_fill_underlay.py) cover save and reopen, undo, recovery sources, DST against pyembroidery, each value, invalid values, ties, compensation and damaged plans.
+- **The hole example gains no trims.** It has 4 with every choice. Jumps rise from 13 to 15 with Edge run or Fill and to 17 with both. Other settings can add trims: 2 mm rows with both layers need 6.
+- **Limits:** a fill with 192 slots has 142,388 commands without underlay. With Edge run it exceeds 150,000 and is refused with the existing message. A 99,750-stitch fill is refused when its underlay passes the 100,000 generator limit. The last plan stays in both cases.
+- **Speed:** no slowdown with None. See the [timings](TATAMI_FILL_ENGINE.md#cost-of-underlay), which also give the cost with underlay on.
+- The real interface ran in Chromium with a simulated desktop bridge and the real backend: choose Edge run + Fill, refuse 0, change the spacing, Undo, Redo, recover the autosaved copy, save, reopen and export. The saved DST matched a fresh export. Screenshots and files are in `.tools/underlay-ui/` of that Linux session, not on the Windows development machine.
+- The sew-out script wrote 603 Satin and 1,326 fill stitches without warnings, and pyembroidery read the same numbers.
+- All 671 Python tests passed, with pip check and Ruff. All 167 frontend tests passed, with ESLint, Prettier, TypeScript and the Vite build.
+- Rust code is unchanged. cargo fmt, check and Clippy passed for the `x86_64-pc-windows-gnu` target. `cargo test` cannot run on Linux.
+- **Not run:** `.\tests\phase02.ps1 -NativeOnly`, because the Windows computer could not be reached from that session. Its underlay part uses a Satin column, so it covers the shared code but not the Tatami choices. Save dialogs, recovery files and export have therefore not been checked in the real desktop app with Tatami underlay.
+- **Not checked:** fabric, a real machine and whether the starting values are suitable.
+- **Limitations:** on fills with very sharp tips, top stitches under about 0.15 mm may fall on one DST position. Underlay moves the DST origin to its own first needle, so such a fill can become exportable or stop being exportable. In random tests this went both ways about equally, and no underlay stitch caused it. A file written outside the app with Center run or Zigzag on a fill is refused.
+
 ## Recovery copies kept until an edit
 
 Run on 2027-01-01 on Linux, not on Windows.
@@ -145,8 +164,8 @@ Run on 2027-01-01 on Linux with Python 3.13, not on Windows.
 - Satin generation has computational verification only. Correspondence and containment use linearized rails. Ambiguous alignment, folds and unsafe turns require revised guides or separate columns. Retraction and adaptive density can leave quality warnings. Machine sew-outs and fabric coverage have not been verified.
 - Tatami fill is computationally verified on linearized geometry. Strict movement limits may override local grid positions. Independent fragments require external positioning. Sampling metrics do not establish thread coverage. Fabric and machine behavior remain unverified.
 - Sequence replay requires the original generation results and policy. Explicit geometry bindings are caller assertions. Preserve options and provenance outside schema 1 for exact audits. An uncut jump may carry a thread float. Anchors and trim policies have not been verified on fabric.
-- Physical hoop containment and whole-project performance are unverified. Satin underlay is verified computationally only. No Tatami underlay, simulation or project migrations exist. Export checks a supplied usable polygon at original placement. Real machine clearances, jump-to-trim settings, palette assignment, anchoring and fabric sew-out remain operator checks.
+- Physical hoop containment and whole-project performance are unverified. Satin and Tatami underlay are verified computationally only. No simulation or project migrations exist. Export checks a supplied usable polygon at original placement. Real machine clearances, jump-to-trim settings, palette assignment, anchoring and fabric sew-out remain operator checks.
 
 ## Next planned work
 
-Stop after Satin underlay. Tatami underlay is a separate step. A sew-out of the [five columns](SATIN_STITCH_ENGINE.md#underlay) is needed before the starting values can be trusted. Further work awaits separate authorization.
+Stop after Tatami underlay. Run `phase02.ps1 -NativeOnly` on Windows and try a Tatami underlay there before relying on it in the desktop app. A sew-out of the [columns](SATIN_STITCH_ENGINE.md#underlay) and [fills](TATAMI_FILL_ENGINE.md#underlay) is needed before the starting values can be trusted. Further work awaits separate authorization.

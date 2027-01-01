@@ -41,6 +41,9 @@ class Prepared:
     effective_area: float
     original_bounds: BoundingBox
     effective_bounds: BoundingBox | None
+    # The regions as drawn, before compensation.
+    sources: tuple[PolygonGeometry, ...]
+    source_shapes: list[geo.sh.Polygon]
 
 
 def _bounds(shapes: list[geo.sh.Polygon]) -> BoundingBox:
@@ -107,7 +110,7 @@ def prepare(
     area = finite(fsum(s.area for s in shapes))
     bounds = _bounds(shapes)
     if not p.pull_compensation_mm:
-        return Prepared(regions, shapes, area, area, bounds, bounds)
+        return Prepared(regions, shapes, area, area, bounds, bounds, regions, shapes)
 
     adjusted = offset(regions, p.pull_compensation_mm, join=Join.MITER, tolerance_mm=tol)
     effective = [geo.polygon(r, tol) for r in adjusted]
@@ -170,7 +173,14 @@ def prepare(
             )
         )
     return Prepared(
-        adjusted, effective, area, changed, bounds, _bounds(effective) if effective else None
+        adjusted,
+        effective,
+        area,
+        changed,
+        bounds,
+        _bounds(effective) if effective else None,
+        regions,
+        shapes,
     )
 
 

@@ -8,7 +8,7 @@ from pydantic import Field, StrictBool, StrictInt
 
 from app.domain.common import Length, Number, Value
 from app.domain.geometry import BoundingBox, LineSegment, Point2D, PolygonGeometry
-from app.domain.parameters import Stagger, TatamiFillParameters
+from app.domain.parameters import Stagger, TatamiFillParameters, UnderlayType
 from app.domain.plan import Stitch
 from app.engines.running_stitch.models import Conflict, Diagnostic, Status
 from app.geometry.precision import DEFAULT_DEVIATION_MM, MAX_POINTS, MAX_SCANLINES
@@ -119,6 +119,16 @@ class FillRow:
 
 
 @dataclass(frozen=True, slots=True)
+class UnderlayFragment:
+    """One continuous run. The region indexes underlay_regions, before compensation."""
+
+    region_id: int
+    kind: UnderlayType
+    initial_position: Point2D
+    commands: tuple[Stitch, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class FillStatistics:
     row_count: int
     interval_count: int
@@ -158,6 +168,9 @@ class TatamiFillResult:
     rows: tuple[FillRow, ...] = ()
     effective_regions: tuple[PolygonGeometry, ...] = ()
     statistics: FillStatistics | None = None
+    # Sewn in this order before every row. Statistics describe the rows only.
+    underlay: tuple[UnderlayFragment, ...] = ()
+    underlay_regions: tuple[PolygonGeometry, ...] = ()
 
     @property
     def fragments(self) -> tuple[FillFragment, ...]:

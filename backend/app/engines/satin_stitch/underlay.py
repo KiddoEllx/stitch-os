@@ -6,23 +6,28 @@ from dataclasses import dataclass
 from itertools import pairwise
 from math import ceil, isfinite
 
-from app.domain.geometry import JOIN_TOLERANCE_MM, Point2D, Polyline
+from app.domain.geometry import JOIN_TOLERANCE_MM, Point2D
 from app.domain.parameters import (
-    RunningStitchParameters,
     SatinStitchParameters,
     UnderlayLayer,
     UnderlayType,
 )
 from app.domain.plan import Stitch
-from app.engines import running_stitch
 from app.engines.running_stitch.models import Severity
+from app.engines.underlay import (
+    MINIMUM_ROOM_MM,
+    Unfit,
+    chord_tolerance,
+    divide,
+    inset_of,
+    sew_lane,
+)
 from app.geometry import LimitError
 from app.geometry import _geos as geo
 from app.geometry.primitives import (
     ORIGIN,
     add,
     cross,
-    distance,
     lerp,
     magnitude,
     multiply,
@@ -32,16 +37,7 @@ from app.geometry.primitives import (
 from .column import Correspondence, Section
 from .models import Failure, Rail, SatinDiagnostic, SatinOptions
 
-# A layer without its own inset uses this. Saved plans depend on it, so never change it.
-DEFAULT_INSET_MM = 0.5
-# A straight stitch may cut this far inside the inset on a curve. Penetrations never do.
-CHORD_TOLERANCE_MM = 0.05
-# Below one DST step the two sides of a column are no longer distinct.
-MINIMUM_ROOM_MM = 0.1
-PREFERRED_MINIMUM_MM = 0.3
 MAXIMUM_BENDS = 8
-# Shorter stitches can round to a single 0.1 mm DST position on both axes.
-MINIMUM_STITCH_MM = 0.15
 _PRECISION_MM = 1e-7
 
 NAMES = {
@@ -59,10 +55,6 @@ def check_layers(params: SatinStitchParameters) -> None:
             "Tatami underlay is not available on Satin. "
             "Choose Center run, Edge run, Zigzag or None",
         )
-
-
-def has_underlay(params: SatinStitchParameters) -> bool:
-    return any(layer.kind != UnderlayType.NONE for layer in params.underlay.layers)
 
 
 @dataclass(frozen=True, slots=True)
@@ -196,11 +188,11 @@ class Builder:
     ) -> None:
         self.place = place
         self.kind = layer.kind
-        self.inset = DEFAULT_INSET_MM if layer.inset_mm is None else layer.inset_mm
+        self.inset = inset_of(layer)
         assert layer.stitch_length_mm is not None
         self.limit = min(layer.stitch_length_mm, limit)
         self.spacing = layer.spacing_mm
-        self.tolerance = min(CHORD_TOLERANCE_MM, self.inset / 2)
+        self.tolerance = chord_tolerance(self.inset)
         self.near, self.far = near, 1 - near
         length = place.path.length_mm
         closed = place.path.closed
@@ -250,49 +242,11 @@ class Builder:
         )
 
     def _run(self, points: list[Point2D]) -> list[Point2D]:
-        """Follow a lane with the running engine's arc spacing and corner anchors."""
-        needles = self._follow(points)
-        if not _short(needles):
-            return needles
-        # Tiny lane steps can turn sharply and become mandatory corners. Merge them only
-        # here, so that lanes without this defect keep the plans in saved files. A corner
-        # may fit only when approached from one of the two directions.
-        for lane in (_merge(points), _merge(points[::-1])[::-1]):
-            try:
-                needles = self._follow(lane)
-            except Failure:
-                continue
-            if not _short(needles):
-                return needles
-        raise self._skip("It cannot follow this column without stitches too short to sew")
-
-    def _follow(self, points: list[Point2D]) -> list[Point2D]:
-        kept = points[:1]
-        for p in points[1:]:
-            if not p.coincides(kept[-1]):
-                kept.append(p)
         closed = self.place.path.closed
-        if closed and kept[-1].coincides(kept[0]):
-            kept.pop()
-        result = running_stitch.generate(
-            Polyline(points=tuple(kept), closed=closed),
-            RunningStitchParameters(stitch_length_mm=self.limit),
-            options=running_stitch.RunningOptions(
-                minimum_stitch_length_mm=min(PREFERRED_MINIMUM_MM, self.limit),
-                maximum_stitch_length_mm=self.limit,
-                maximum_curve_deviation_mm=self.tolerance,
-            ),
-        )
-        if result.initial_position is None or not result.commands:
-            issue = result.diagnostics[0]
-            if issue.code == "GENERATION_LIMIT_EXCEEDED":
-                raise LimitError("Increase the underlay stitch length")
-            raise self._skip(issue.message)
-        needles = [result.initial_position, *(c.target for c in result.commands)]
-        lines = geo.sh.linestrings([[geo.xy(a), geo.xy(b)] for a, b in pairwise(needles)])
-        if not self._clear(lines):
-            raise self._skip("It cannot follow this column inside the inset")
-        return needles
+        try:
+            return sew_lane(points, closed, self.limit, self.tolerance, self._clear, "column")
+        except Unfit as exc:
+            raise self._skip(str(exc)) from exc
 
     def _cross(self, a: tuple[float, float], b: tuple[float, float]) -> list[Point2D]:
         return route(self.lanes.point, a, b, self.limit, self._clear, self._blocked)
@@ -360,31 +314,6 @@ class Builder:
         return route(self.place.across, a, b, self.limit, clear, self._blocked)
 
 
-def _short(needles: list[Point2D]) -> bool:
-    return any(distance(a, b) < MINIMUM_STITCH_MM for a, b in pairwise(needles))
-
-
-def _merge(points: list[Point2D]) -> list[Point2D]:
-    """Drop lane points closer than one usable stitch. Both ends stay in place."""
-    kept = points[:1]
-    for p in points[1:-1]:
-        if distance(p, kept[-1]) >= MINIMUM_STITCH_MM:
-            kept.append(p)
-    while len(kept) > 1 and distance(kept[-1], points[-1]) < MINIMUM_STITCH_MM:
-        kept.pop()
-    return [*kept, points[-1]]
-
-
-def _divide(a: Point2D, b: Point2D, limit: float) -> list[Point2D]:
-    length = distance(a, b)
-    count = max(1, ceil(length / limit))
-    for n in (count, count + 1):
-        points = [*(lerp(a, b, i / n) for i in range(1, n)), b]
-        if all(distance(p, q) <= limit for p, q in pairwise([a, *points])):
-            break
-    return points
-
-
 def route(
     place: Place,
     a: tuple[float, float],
@@ -399,7 +328,7 @@ def route(
     if start.coincides(end):
         return []
     if clear(geo.sh.LineString([geo.xy(start), geo.xy(end)])):
-        return _divide(start, end, limit)
+        return divide(start, end, limit)
     if depth >= MAXIMUM_BENDS:
         raise blocked()
     middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
@@ -463,7 +392,7 @@ def generate_underlay(
             )
             # Compensation moves the top start along its rung. Only this stitch follows it.
             before = rail[-2] if len(rail) > 1 else layer.points[-1]
-            closing = [*rail[:-1], *_divide(before, arrival, builder.limit)]
+            closing = [*rail[:-1], *divide(before, arrival, builder.limit)]
         except Failure as exc:
             issues.append(
                 SatinDiagnostic(

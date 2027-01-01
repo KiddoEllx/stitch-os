@@ -115,6 +115,8 @@ The caller chooses the spacing convention and supplies the source revision. The 
 
 Step 1.6 adds [app/engines/tatami_fill](../backend/app/engines/tatami_fill). The [fill contract](TATAMI_FILL_ENGINE.md) accepts a TATAMI_FILL object, a polygon, an explicitly closed path or disjoint polygons. The geometry engine validates and clips linearized components, including holes, on one shared grid. The fill engine distributes absolute STITCH targets within each permitted interval and checks the complete result against the effective component. Signed offsets use the geometry engine's polygon buffer.
 
+[underlay.py](../backend/app/engines/tatami_fill/underlay.py) generates optional underlay runs from the regions before compensation. Lane sewing and its limits are shared with Satin in [engines/underlay.py](../backend/app/engines/underlay.py).
+
 Each row contains independent fragments with required starting positions and local traversal preferences. A consumer must establish positioning separately for every fragment. Options and measured results live outside project JSON.
 
 ## Stitch sequencing

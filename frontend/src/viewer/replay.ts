@@ -34,7 +34,12 @@ interface SourceRange {
   start: number;
   stop: number;
   role: string;
-  source: { object_id: string; row_id?: number; interval_id?: number };
+  source: {
+    object_id: string;
+    region_id?: number | null;
+    row_id?: number;
+    interval_id?: number;
+  };
 }
 export type UnderlayKind =
   "NONE" | "CENTER_RUN" | "EDGE_RUN" | "ZIGZAG" | "TATAMI";
@@ -264,6 +269,7 @@ export function indexPlan(input: Preview) {
     underlay = 0;
     let end = 0;
     let covering: string | undefined;
+    let spread = false;
     for (const b of provenance) {
       requireValid(
         b.start === end &&
@@ -272,18 +278,25 @@ export function indexPlan(input: Preview) {
           b.stop <= n,
       );
       end = b.stop;
-      // Underlay leads straight into the top stitches of the same object.
+      // Underlay leads to the top stitches of the same object. Only the separate runs
+      // of a fill, which carry a region, may travel on the way.
       requireValid(
         covering === undefined ||
-          (b.role === "SOURCE" && b.source.object_id === covering),
+          (b.source.object_id === covering &&
+            (b.role === "SOURCE" ||
+              (spread &&
+                ["UNDERLAY", "TIE_OFF", "TRIM", "JUMP", "TIE_IN"].includes(
+                  b.role,
+                )))),
       );
-      covering = undefined;
+      if (b.role === "SOURCE") covering = undefined;
       if (b.role === "UNDERLAY") {
         requireValid(
           stitches[b.stop]! - stitches[b.start]! === b.stop - b.start,
         );
         underlay += b.stop - b.start;
         covering = b.source.object_id;
+        spread = b.source.region_id != null;
       }
       if (b.role === "TIE_IN" || b.role === "TIE_OFF") ties += b.stop - b.start;
     }

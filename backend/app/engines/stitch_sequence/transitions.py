@@ -77,7 +77,8 @@ def _risk(
 ) -> tuple[str, bool]:
     if previous.source.object_id != f.source.object_id or f.region is None:
         return "unknown common coverage", opts.trim_unknown
-    if previous.source.region_id != f.source.region_id:
+    # Underlay regions precede compensation. Only coverage relates them to the top rows.
+    if previous.role == f.role and previous.source.region_id != f.source.region_id:
         return "disconnected components", opts.trim_disconnected
     direct = geo.sh.LineString([geo.xy(previous.end), geo.xy(f.start)])
     if not f.region.covers(direct) or (

@@ -17,7 +17,7 @@
 ## Features
 
 - **Vector editor.** Draw with the Pen and shape tools, edit Bézier nodes, transform objects and manage layers, threads, guides and snapping. Undo and redo cover every committed edit.
-- **Stitch engines.** [Running](docs/RUNNING_STITCH_ENGINE.md), [dual-rail Satin with optional underlay](docs/SATIN_STITCH_ENGINE.md) and [Tatami fill](docs/TATAMI_FILL_ENGINE.md), joined by a deterministic [sequencer](docs/STITCH_SEQUENCE_ENGINE.md) with lock stitches.
+- **Stitch engines.** [Running](docs/RUNNING_STITCH_ENGINE.md), [dual-rail Satin with optional underlay](docs/SATIN_STITCH_ENGINE.md) and [Tatami fill](docs/TATAMI_FILL_ENGINE.md), also with optional underlay, joined by a deterministic [sequencer](docs/STITCH_SEQUENCE_ENGINE.md) with lock stitches.
 - **Reference images.** Import a local PNG or JPEG, then crop, enhance, denoise, remove the background, reduce and separate colors. The original is never modified.
 - **Playback and export.** Replay the design stitch by stitch, review the complete plan and save a [Tajima DST](docs/DST_EXPORT.md) with an optional thread sheet.
 - **Local by design.** Editable `.stitchos` projects, autosave and crash recovery. No account, telemetry or network service.

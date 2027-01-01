@@ -56,7 +56,7 @@ The roadmap describes intended work. Completion and verification are recorded in
 | Scope | State |
 | --- | --- |
 | [Satin underlay](SATIN_STITCH_ENGINE.md#underlay) · Center run, Edge run and Zigzag with editable length, spacing and inset | Complete in software, not tested on fabric |
-| Tatami underlay | Separate step, not started |
+| [Tatami underlay](TATAMI_FILL_ENGINE.md#underlay) · Edge run and Fill with editable length, row spacing and inset | Complete in software, not tested on fabric |
 
 ## Subsequent phases
 

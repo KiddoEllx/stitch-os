@@ -8,14 +8,14 @@ The [Python package](../backend/app/engines/tatami_fill) creates **independent S
 
 - Supply PolygonGeometry, a closed Polyline or VectorPath, or a nonempty list or tuple of disjoint PolygonGeometry values. Supply TatamiFillParameters separately. Open paths, images, unsupported collections and incompatible geometry fail.
 - Alternatively supply one TATAMI_FILL EmbroideryObject with its own parameters. The caller selects the object regardless of lock and visibility. The engine carries source_object_id, thread_id and optional nonnegative source_revision. It leaves entry and exit hints with the object for later positioning.
-- models.py contains TatamiOptions, StaggerMode, stagger_pattern, FillDiagnostic, FillFragment, FillRow, FillStatistics and TatamiFillResult. Status and Severity are shared with running stitches. preparation.py handles linearization, topology, offsets, clipping, containment and edge proximity. sampling.py generates positions. engine.py publishes complete results and measures command lengths.
-- A result contains validated parameters, resolved options, references, status, diagnostics, effective_regions, rows and statistics. Its fragments property iterates through rows into a tuple of independent fragments in preferred order. There is no aggregate command stream.
+- models.py contains TatamiOptions, StaggerMode, stagger_pattern, FillDiagnostic, FillFragment, FillRow, FillStatistics and TatamiFillResult. Status and Severity are shared with running stitches. preparation.py handles linearization, topology, offsets, clipping, containment and edge proximity. sampling.py generates positions. underlay.py generates the [underlay](#underlay) runs. engine.py publishes complete results and measures command lengths.
+- A result contains validated parameters, resolved options, references, status, diagnostics, effective_regions, rows, statistics, underlay and underlay_regions. Its fragments property iterates through rows into a tuple of independent fragments in preferred order. There is no aggregate command stream.
 - FillRow contains row_id, perpendicular offset_mm, longitudinal stagger_mm, reversed and fragments. FillFragment contains region_id, row_id, interval_id, the original directed clipped interval, required initial_position, commands and final_position. The final position is the last target. Every target is an absolute schema 1 Stitch. Initial positioning is external.
 - region_id indexes effective_regions. With zero compensation, this follows source order. With compensation, this follows canonical offset output order. interval_id is the zero-based rank on the entire row in increasing longitudinal order. Identity survives traversal reversal. Treat these as local identifiers for a particular generation request.
 
 ## Editable parameters and transient options
 
-The source supplies positive row_spacing_mm and stitch_length_mm, angle_deg in [0, 360), optional Stagger, finite signed pull_compensation_mm and ordered Underlay. Preserve underlay layers on the object. They generate no commands in this step. Nonzero compensation selects UNIFORM_OFFSET. Zero selects NONE. A positive edge inset explicitly replaces the default exact endpoint policy. No separate enable flags can contradict these choices.
+The source supplies positive row_spacing_mm and stitch_length_mm, angle_deg in [0, 360), optional Stagger, finite signed pull_compensation_mm and ordered Underlay. The underlay layers on the object generate separate runs, see [Underlay](#underlay). Nonzero compensation selects UNIFORM_OFFSET. Zero selects NONE. A positive edge inset explicitly replaces the default exact endpoint policy. No separate enable flags can contradict these choices.
 
 | TatamiOptions | Default | Meaning |
 | --- | --- | --- |
@@ -74,6 +74,52 @@ Use `stagger_pattern(StaggerMode.HALF_STAGGER)` to create schema 1 Stagger. For 
 
 The grid keeps exact endpoints and excludes interior samples within eight longitudinal ULPs of them. For a short residual, optionally remove a sample when the combined length fits the ceiling, or rebalance the two adjacent movements. With no explicit maximum, use the target for these merging decisions. Mandatory endpoints stay in place. Very short intervals still produce a movement and warnings. When a represented distance exceeds a strict maximum through roundoff, use available residual slack to reduce the grid step by eight coordinate ULPs. If there is insufficient slack, retry with one extra balanced movement. This can locally override staggering even when optional redistribution is disabled. Every emitted length must be positive and within the exact configured maximum.
 
+## Underlay
+
+`object.stitch.underlay` lists the layers in sewing order. EDGE_RUN and TATAMI are generated. CENTER_RUN and ZIGZAG on a fill fail with UNSUPPORTED_UNDERLAY. NONE generates nothing and leaves every other output unchanged. The result returns the runs in `underlay` and the regions they belong to in `underlay_regions`, separate from `rows`. Each UnderlayFragment is one continuous run with its own region_id, kind, initial_position and commands. Statistics describe the top rows only.
+
+| Layer | Path |
+| --- | --- |
+| EDGE_RUN | Once around the outer boundary and every hole, each as its own run |
+| TATAMI | Rows at the top angle plus 90°, exactly `spacing_mm` apart and centered in the area. Neighboring rows are joined by a sewn stitch where that stitch stays inside the inset. Otherwise a new run starts |
+
+- Every layer is inset from the **uncompensated** boundary. `region_id` in the underlay indexes those source regions, not effective_regions. Needles stay at least the inset away from the edge. A chord along a curve may cut at most 0.05 mm, or half the inset if smaller, into it. Merged close points may too.
+- No stitch crosses a hole or passes between regions. Separate runs are reached by the ordinary travel and trim rules of the [sequencer](STITCH_SEQUENCE_ENGINE.md#underlay).
+- All underlay of all regions sews before the first top row. The rows keep their order, because they already alternate between regions. Within a region the layers sew in object order.
+- `stitch_length_mm` may not exceed `maximum_stitch_length_mm`, which is 4 mm in the app. Longer values fail with INVALID_STITCH_LENGTH. Underlay counts against `maximum_generated_stitches`. Stitches keep the 0.15 mm minimum of [decision 049](DECISIONS.md#049--merge-underlay-lane-points-that-are-too-close-to-sew).
+- A region without top rows gets no underlay. A layer that does not fit a region is skipped there with UNDERLAY_SKIPPED, and the other layers still sew. UNDERLAY_PARTIAL says that a layer sews but leaves out a narrow part, for example a neck narrower than twice the inset.
+- With negative pull compensation beyond the inset, underlay can reach outside the smaller top fill.
+- `inset_mm` is optional per layer. Without it the engine uses 0.5 mm. That default is part of every saved plan and must never change. A different starting value belongs in the Properties panel.
+
+The starting values of 3 mm length, 3 mm row spacing and 0.5 mm inset are guesses. **Nothing here has been tested on fabric.**
+
+On the 20 × 10 mm example with a 4 × 4 mm hole, without ties:
+
+| Underlay | Stitches | Trims | Jumps | DST bytes |
+| --- | ---: | ---: | ---: | ---: |
+| None | 46 | 4 | 13 | 728 |
+| Edge run | 74 | 4 | 15 | 818 |
+| Fill | 73 | 4 | 15 | 815 |
+| Edge run + Fill | 101 | 4 | 17 | 905 |
+
+These settings add no trim. Others can. With 2 mm fill rows, Edge run + Fill needs 6 trims because more rows end at the hole.
+
+For a later sew-out, run this from backend:
+
+```powershell
+.\.venv\Scripts\python.exe -m benchmarks.underlay_sewout
+```
+
+Beside the [Satin columns](SATIN_STITCH_ENGINE.md#underlay) it writes `fill-underlay-sewout` as a DST, a thread sheet and an editable project, and `fills.json`, into the new `.tools\underlay-sewout-*` folder. Four 20 × 20 mm fills with 0.4 mm rows stand 6 mm apart in two rows. The sewing order is:
+
+1. **Top left: None**
+2. **Top right: Edge run**
+3. **Bottom left: Fill**
+4. **Bottom right: Edge run + Fill**
+5. After one color change, the outlines of the four fills in the same order
+
+The outlines follow the drawn edge, so a gap or overlap against the fill shows how far the fabric moved. `--fill-length`, `--fill-spacing` and `--fill-inset` change the underlay of the fills.
+
 ## Coverage, diagnostics and sequencing
 
 The engine counts rows with intervals, fragments, intervals, represented and unrepresented effective components, and actual STITCH commands. Statistics include input and effective bounds and areas, needle bounds including initial positions, shortest, longest and average movement, summed within-fragment distance, commands per stitched mm, target, angle, stagger, short movements, adjusted movements and warning count. Adjustments count affected output movements. An interval redistributed as a whole counts all of its movements.
@@ -86,6 +132,8 @@ Average and maximum row gaps use differences of successive nonempty row offsets 
 | WARNING | UNREPRESENTED_REGION and EMPTY_FILL_REGION suggest revising phase, spacing or compensation |
 | WARNING | COMPENSATION_COLLAPSE, COMPENSATION_TOPOLOGY_CHANGE and COMPENSATION_AREA_CHANGE require review of the adjusted geometry. Collapse locations refer to source components |
 | WARNING | SHORT_STITCH, SHORT_FILL_INTERVAL, EXCESSIVE_DENSITY and EXCESSIVE_ROW_SPACING identify residual or coverage preferences |
+| WARNING | UNDERLAY_SKIPPED and UNDERLAY_PARTIAL name an underlay layer that does not fit a region or part of it |
+| ERROR | UNSUPPORTED_UNDERLAY requires a different underlay for Tatami |
 | ERROR | INVALID_PARAMETERS, INVALID_STITCH_LENGTH and INVALID_STAGGER_CONFIGURATION require consistent parameters |
 | ERROR | INVALID_FILL_GEOMETRY and INVALID_HOLE require corrected boundaries or explicit separation |
 | ERROR | SHORT_FILL_INTERVAL can also reject an impossible inset. ZERO_LENGTH_INTERVAL, MAXIMUM_LENGTH_EXCEEDED and STITCH_OUTSIDE_REGION reject unsafe movement |
@@ -93,7 +141,7 @@ Average and maximum row gaps use differences of successive nonempty row offsets 
 
 Diagnostics include severity, code, message and available object, component, row, interval, zero-based local stitch index, measurement and constraint. An error returns no partial rows, commands or statistics. Warnings may accompany empty output. Inspect status, warnings and represented regions before consumption.
 
-The [Stitch Sequence Engine](STITCH_SEQUENCE_ENGINE.md) checks source freshness, resolves the thread against the palette and arranges arrival at each initial_position. It preserves the supplied row order and does not route by object hints. A single fragment can supply commands to a draft StitchPlan with that start. The fill engine generates no inter-fragment travel, underlay, tie stitches, color operations, trimming or termination commands.
+The [Stitch Sequence Engine](STITCH_SEQUENCE_ENGINE.md) checks source freshness, resolves the thread against the palette and arranges arrival at each initial_position. It preserves the supplied row order and does not route by object hints. A single fragment can supply commands to a draft StitchPlan with that start. The fill engine generates no inter-fragment travel, tie stitches, color operations, trimming or termination commands.
 
 ## Executable examples
 
@@ -171,6 +219,20 @@ Measured on Windows 10 x64 build 19045, Intel64 Family 6 Model 78 Stepping 3, CP
 | 200 × 100 at 45°, half stagger | 212 | 212 | 5200 | 366.585 | 314.238–608.415 | 5.60 |
 | Four cubic arcs approximating radius 10, spacing 0.2 | 100 | 100 | 430 | 102.283 | 100.120–107.988 | 0.70 |
 | 200 × 100 with +0.2 offset | 100 | 100 | 5100 | 189.888 | 187.673–191.806 | 5.31 |
+
+### Cost of underlay
+
+The table above predates underlay. On 2027-01-01 the previous and the new code ran alternately on one Linux host with underlay off. Best of eight in ms, previous / new, over three rounds: 10,000 stitches 53.1 / 52.9, islands 139.9 / 137.7, offset 33.5 / 33.0. The full benchmark shows the same within the noise of the host. With Edge run + Fill at the starting values, the same code took, None / both, best of three:
+
+| Geometry | None | Edge run + Fill |
+| --- | ---: | ---: |
+| 400 × 10 | 6.4 | 25.0 |
+| 400 × 100 | 51.6 | 108.9 |
+| 100 holes | 94.0 | 192.2 |
+| 100 islands | 150.0 | 404.4 |
+| 45°, half stagger | 72.6 | 110.8 |
+| Cubic arcs | 16.4 | 22.2 |
+| +0.2 offset | 33.2 | 52.5 |
 
 ## Limits and verification
 
