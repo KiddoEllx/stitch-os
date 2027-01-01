@@ -130,6 +130,8 @@ The seed is sampled after noise reduction and all five enhancements, before mask
 
 In **Design outlines** or **Both**, open **Edit Image → Color Quantization**. Turn on **Limit colors** and set **Maximum colors** with the slider or number field. The range is 2–32 whole colors, starting at 8. **Reducing colors may merge subtle details.** The output count and ordered swatches show the colors actually used at source resolution. Hover over a swatch for its hex value. A transparent crop has zero output colors.
 
+**Clearly different colors can also merge**, most often when one color covers much more of the image than another. Check the swatches against the original. If a color is missing, raise **Maximum colors** and hide the extra ones in [Color Separation](#color-separation). See the [known defect](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors).
+
 Compare the result at full opacity on the checkerboard. **Show Original** temporarily hides all pixel edits. **Reset Color Quantization** clears only this limit and returns the control to Off. Apply confirms one embedded change. Cancel or Escape discards the draft. Session-only references stay outside saved projects.
 
 The full EXIF-oriented crop passes through denoising, the five adjustments and optional background removal before quantization. Picking and matching always use the unmasked, unquantized crop. Display reduction, transforms and opacity come last. Zoom and display size cannot change the palette. Display resampling can mix colors at edges.

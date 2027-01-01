@@ -5,7 +5,7 @@
 | Location | Contents |
 | --- | --- |
 | [backend/tests](../backend/tests) | Pytest suites for the domain, geometry, engines, project files and API. [fixtures](../backend/tests/fixtures) holds projects saved by earlier builds and must never be reformatted. |
-| [backend/benchmarks](../backend/benchmarks) | Optional timings, sample file generators and the Phase 01 and 02 audit helpers |
+| [backend/benchmarks](../backend/benchmarks) | Optional timings, sample file generators and the Phase 01, 02 and 03 audit helpers |
 | [frontend/src/viewer/test](../frontend/src/viewer/test) | Vitest and Testing Library suites with controlled IPC responses |
 | [frontend/src-tauri/src](../frontend/src-tauri/src) | Rust unit and integration tests beside the code they cover |
 | [tests](../tests) | Scripts that drive the real Windows app through WebView2 and its native dialogs |
@@ -102,6 +102,13 @@ The disposable profiles, with their recovery directories, are under `%LOCALAPPDA
 | `-Background` | [Background removal](STITCH_VISUALIZATION.md#background-removal), Connected against All Matching | `connected.png`, `all-matching.png`, `background\viewer.json`, `backgroundrecover\viewer.json` |
 | `-Quantize` | [Color quantization](STITCH_VISUALIZATION.md#color-quantization), latency and call counts | `colors-before.png`, `colors-after.png`, `quantize\viewer.json`, `quantizerecover\viewer.json` |
 | `-Separate` | [Color separation](STITCH_VISUALIZATION.md#color-separation) and [minimum color width](STITCH_VISUALIZATION.md#minimum-color-width) | `separation-all.png`, `separation-hidden.png`, `separation-solo.png`, `thin-cleaned.png`, `separate\viewer.json`, `separaterecover\viewer.json` |
+| `-Combined` | The [Phase 03 review](PHASE_03_E2E_REPORT.md): every image edit on one embedded image, a shape traced by hand with lock stitches, save, recovery, DST and timings at the pixel limit | `combined-before.png`, `combined-traced.png`, `combined-recovered.png`, `compare.json`, `combined\viewer.json`, `combinedrecover\viewer.json`, `combinedlimit\viewer.json` |
+
+Add `-Versions <folder>` to `-Combined` to open and save one older project per container version. The folder must hold `v1.stitchos` to `v9.stitchos`, saved by the builds that introduced each version. The script works on copies, and each save must keep the exact bytes. The repository has no such files for versions 2 to 9.
+
+```powershell
+.\tests\reference.ps1 -Combined -Versions .tools\phase03-review\versions
+```
 
 ### Manual smoke test
 

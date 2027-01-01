@@ -49,6 +49,10 @@ const referenceStage = [
   "quantizerecover",
   "separate",
   "separaterecover",
+  "combined",
+  "combinedrecover",
+  "combinedlimit",
+  "versions",
   "reference",
 ].includes(stage);
 assert.match(
@@ -909,6 +913,27 @@ try {
       focus,
       ctrl,
       escape,
+      option,
+      drafts,
+      root,
+    });
+  } else if (stage.startsWith("combined") || stage === "versions") {
+    const { combined } = await import("./combined.mjs");
+    await combined({
+      dialog,
+      press,
+      input,
+      world,
+      rev,
+      saveAs,
+      pair,
+      dirty,
+      get,
+      file,
+      focus,
+      ctrl,
+      key,
+      idle,
       option,
       drafts,
       root,
