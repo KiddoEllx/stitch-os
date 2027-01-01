@@ -14,6 +14,8 @@ Complete the [installation](../README.md#installation) first. Run every block fr
 
 ## Everyday checks
 
+In Claude Code, the optional [project verification skill](CLAUDE_CODE.md#verify-the-change) selects from these checks. Use `/stitch-check backend`, `/stitch-check frontend`, `/stitch-check rust` or `/stitch-check all`. Interactive Windows checks stay separate.
+
 Pytest and the Rust integration tests start temporary Python services.
 
 ```powershell

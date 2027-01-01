@@ -162,7 +162,7 @@ stitch-os/
 | Direction | [Vision](docs/PROJECT_VISION.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md), [current status](docs/DEVELOPMENT_STATUS.md) |
 | Design | [Architecture](docs/ARCHITECTURE.md), [decisions](docs/DECISIONS.md), [invariants](docs/INVARIANTS.md), [design system](docs/DESIGN_SYSTEM.md) |
 | Engines and formats | [Data model](docs/EMBROIDERY_DATA_MODEL.md), [geometry](docs/GEOMETRY_ENGINE.md), [DST export](docs/DST_EXPORT.md), [project files](docs/STITCH_VISUALIZATION.md#file-format) |
-| Contributing | [Engineering rules](docs/ENGINEERING_RULES.md), [testing](docs/TESTING.md), [agent instructions](AGENTS.md) |
+| Contributing | [Engineering rules](docs/ENGINEERING_RULES.md), [testing](docs/TESTING.md), [agent instructions](AGENTS.md), [Claude Code workflows](docs/CLAUDE_CODE.md) |
 
 ## License
 
