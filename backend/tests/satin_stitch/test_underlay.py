@@ -4,7 +4,13 @@ from math import cos, pi, sin
 import pytest
 import shapely as sh
 
-from app.domain.geometry import Point2D, Polyline, SatinColumn
+from app.domain.geometry import (
+    CubicBezierSegment,
+    Point2D,
+    Polyline,
+    SatinColumn,
+    VectorPath,
+)
 from app.domain.parameters import SatinStitchParameters, Underlay, UnderlayLayer
 from app.engines.satin_stitch import SatinOptions, SatinStitchResult, column_from_rails
 from app.engines.satin_stitch import generate as build
@@ -265,3 +271,35 @@ def test_rejections_are_atomic() -> None:
         r = build(straight(4, 20), settings, options=options)
         assert r.status == "ERROR" and r.commands == r.underlay == ()
         assert r.diagnostics[0].code == code and text in r.diagnostics[0].message
+
+
+def wave(a: float, b: float, da: float, db: float, length: float) -> SatinColumn:
+    """A gentle S with rails that are not parallel, as drawn by hand."""
+    rails = [
+        VectorPath(
+            segments=(
+                CubicBezierSegment(
+                    start=p(0, y),
+                    control1=p(length / 3, y + first),
+                    control2=p(2 * length / 3, y + second),
+                    end=p(length, y),
+                ),
+            ),
+            closed=False,
+        )
+        for y, first, second in ((4.0, a + da, b + db), (0.0, a, b))
+    ]
+    return column_from_rails(*rails)
+
+
+@pytest.mark.parametrize(
+    "shape",
+    [(1.1, -1.4, -0.4, 0.1, 35), (1.6, -1.5, -0.5, 0.1, 27), (4.0, -3.9, -0.5, 0.1, 27)],
+)
+def test_uneven_curves_have_no_tiny_edge_stitches(shape: tuple[float, ...]) -> None:
+    # These produced stitches near 0.001 mm, which DST cannot hold.
+    result = build(wave(*shape), with_layers(EDGE), options=opts())
+    assert result.underlay and not result.diagnostics
+    points = [result.underlay_start, *(c.target for c in result.underlay)]
+    for a, b in pairwise(points):
+        assert 0.15 <= sh.Point(a.x, a.y).distance(sh.Point(b.x, b.y)) <= 2.5 + 1e-9

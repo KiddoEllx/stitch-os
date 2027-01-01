@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.domain.design import EmbroideryDesign
-from app.domain.geometry import CubicBezierSegment, LineSegment, VectorPath
+from app.domain.geometry import CubicBezierSegment, LineSegment, Point2D, VectorPath
 from app.domain.plan import Stitch
 from app.engines.dst import encode
 from app.engines.plan_review import EditSource, PlanSnapshot
@@ -129,3 +129,59 @@ def test_edit_requires_available_running_source() -> None:
                 regenerate(edit(locked, target))
         with pytest.raises(ValueError, match="unlocked"):
             regenerate(edit(design(run().model_copy(update=flags)), "run"))
+
+
+def outline(*corners: Point2D, closed: bool = True) -> VectorPath:
+    ends = (*corners[1:], corners[0]) if closed else corners[1:]
+    return VectorPath(
+        closed=closed,
+        segments=tuple(
+            LineSegment(start=a, end=b) for a, b in zip(corners, ends, strict=False)
+        ),
+    )
+
+
+SQUARE = (pt(0), pt(20), pt(20, 20), pt(0, 20))
+
+
+@pytest.mark.parametrize("triple", [False, True])
+@pytest.mark.parametrize(
+    ("after", "seam"),
+    [
+        pytest.param((pt(0), pt(20), pt(23, 22), pt(0, 20)), pt(23, 22), id="seam-moved"),
+        pytest.param((pt(0), pt(20), pt(20, 15), pt(0, 20)), pt(20, 15), id="seam-slid"),
+        pytest.param((pt(-5), pt(20), pt(20, 20), pt(0, 20)), pt(20, 20), id="other-moved"),
+        pytest.param((pt(3, 3), pt(23, 3), pt(23, 23), pt(3, 23)), pt(23, 23), id="all-moved"),
+        pytest.param((pt(0), pt(10), *SQUARE[1:]), pt(20, 20), id="node-added"),
+        pytest.param((pt(0), pt(20), pt(0, 20)), pt(20), id="seam-deleted"),
+    ],
+)
+def test_seam_follows_edited_outline(
+    triple: bool, after: tuple[Point2D, ...], seam: Point2D
+) -> None:
+    def send(base: EmbroideryDesign, path: VectorPath | Point2D) -> PlanSnapshot:
+        return regenerate(edit(base, "run").model_copy(update={"path": path}))
+
+    view = send(design(run(triple=triple)), outline(*SQUARE))
+    view = send(view.edit_source.design, pt(20, 20))
+    view = send(view.edit_source.design, outline(*after))
+    (obj,) = view.edit_source.design.layers[0].objects
+    assert obj.geometry == outline(*after)
+    assert obj.entry == obj.exit == seam
+    assert view.plan.initial_position == seam
+    assert [c.target for c in view.plan.commands if isinstance(c, Stitch)][-1] == seam
+
+
+def test_open_path_hints_follow_its_ends() -> None:
+    before, after = outline(pt(0), pt(20), closed=False), outline(pt(1), pt(25), closed=False)
+    hinted = run().model_copy(
+        update={"source_geometry": before, "entry": pt(0), "exit": pt(20)}
+    )
+    view = regenerate(edit(design(hinted), "run").model_copy(update={"path": after}))
+    (obj,) = view.edit_source.design.layers[0].objects
+    assert (obj.entry, obj.exit) == (pt(1), pt(25))
+    closed = regenerate(
+        edit(view.edit_source.design, "run").model_copy(update={"path": outline(*SQUARE)})
+    )
+    (obj,) = closed.edit_source.design.layers[0].objects
+    assert obj.entry is obj.exit is None

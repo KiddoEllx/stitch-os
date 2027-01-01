@@ -241,3 +241,13 @@ Two requirements conflict when pull compensation is positive: underlay stays ins
 Opening a file compares it with a full dump of the source. Add `inset_mm` as an optional field that is left out when unset, so existing files open and keep their bytes. Leave the generator and sequence options, both workspace profiles and `workspace_version` unchanged. The engine default of 0.5 mm is frozen for the same reason. Older builds reject files that contain `inset_mm`.
 
 The starting values are guesses made without a machine. Keep None as the default, make each value editable per layer and show "Not tested on fabric" beside them, so a sew-out can correct them without code changes. No quality claim is made.
+
+## 049 · Merge underlay lane points that are too close to sew
+
+On curved columns with uneven rails, Edge run lanes contained points about 0.001 mm apart. Some turned sharply, so the running engine kept them as corners and sewed them. DST rejected these stitches, so the design could not be exported.
+
+When a lane would sew a stitch shorter than 0.15 mm, merge its close points and generate it again. Try both directions, because a corner can fit from only one. Skip the layer with a warning if neither works. The limit sits just above the longest step that can round to a single 0.1 mm DST position on both axes.
+
+Lanes without such stitches take the previous path and keep their plans, so their files open with identical bytes. Files that contain them no longer match regeneration and are refused under decision 035. Almost all of these could not be exported before either. To recover such a file, open it in the previous build, set underlay to None, save, and set it again in the new build. Merging every lane unconditionally was rejected because it would also refuse files that worked.
+
+An edited closed Running outline keeps its sewing start. A start on an anchor moves with it. If that anchor is deleted, the start moves to the nearest remaining one. Before, the old coordinate was kept and the edit was refused.

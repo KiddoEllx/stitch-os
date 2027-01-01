@@ -14,6 +14,7 @@ The [lock stitch correction](docs/DEVELOPMENT_STATUS.md#lock-stitch-verification
 
 ## Invariants
 
+- Underlay lanes merge points only when a stitch would be shorter than 0.15 mm. Changing that limit or merging always makes saved files with underlay fail to open. See [decision 049](docs/DECISIONS.md#049--merge-underlay-lane-points-that-are-too-close-to-sew).
 - Satin underlay: the engine default inset of 0.5 mm and the pass itself are part of saved plans, so changing them makes files with underlay fail to open. `inset_mm` is left out of JSON when unset. Change starting values only in [underlay.ts](frontend/src/viewer/underlay.ts). See [decision 048](docs/DECISIONS.md#048--satin-underlay-as-its-own-pass).
 - Profile `workspace-v1` has no ties and `workspace-v2` has tie-in and tie-off. Never change the options of either: opening a file compares them exactly. New blank designs use v2. Examples and existing files stay on v1. Older builds cannot open v2 files.
 - Still PNG/JPEG limits are 8 MiB, 8,192 px per side and 8,388,608 pixels. Preview edge ≤1,536 px. Project ≤16 MiB.
