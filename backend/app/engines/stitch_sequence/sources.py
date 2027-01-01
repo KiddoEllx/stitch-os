@@ -15,7 +15,14 @@ from app.engines.tatami_fill import FillFragment, FillRow, TatamiFillResult
 from app.geometry import _geos as geo
 from app.geometry.primitives import distance
 
-from .models import BoundResult, Generated, SequenceDiagnostic, SequenceOptions, Source
+from .models import (
+    BoundResult,
+    Generated,
+    Role,
+    SequenceDiagnostic,
+    SequenceOptions,
+    Source,
+)
 
 Inputs = Sequence[BoundResult | Generated]
 _TYPES = {
@@ -32,6 +39,7 @@ class Fragment:
     start: Point2D
     commands: tuple[Stitch, ...]
     region: geo.sh.Polygon | None = None
+    role: Role = "SOURCE"
 
     @property
     def end(self) -> Point2D:
@@ -277,8 +285,15 @@ def normalize(
             else:
                 source = Source(obj.id, design.revision, obj.thread_id, 0)
                 items = (Fragment(source, result.initial_position, result.commands),)
+                if isinstance(result, SatinStitchResult) and result.underlay:
+                    # Validation below requires this pass to end exactly at the top start.
+                    under = Fragment(
+                        source, result.underlay_start, result.underlay, role="UNDERLAY"
+                    )
+                    items = (under, replace(items[0], source=replace(source, ordinal=1)))
             start = remaining
             first = len(fragments)
+            underlay = 0
             for f in items:
                 report.source = f.source
                 if not isinstance(f.commands, tuple):
@@ -292,9 +307,14 @@ def normalize(
                     )
                 _validate(
                     f,
-                    None if isinstance(result, TatamiFillResult) else result.final_position,
+                    None
+                    if isinstance(result, TatamiFillResult)
+                    else result.initial_position
+                    if f.role == "UNDERLAY"
+                    else result.final_position,
                     report,
                 )
+                underlay += len(f.commands) if f.role == "UNDERLAY" else 0
                 fragments.append(f)
             if (
                 isinstance(result, TatamiFillResult)
@@ -302,7 +322,9 @@ def normalize(
                 and result.statistics.fragment_count != len(fragments) - first
             ):
                 report.fail("INVALID_RESULT", "Fragment count disagrees with statistics")
-            if result.statistics and result.statistics.stitch_count != start - remaining:
+            if result.statistics and (
+                result.statistics.stitch_count != start - remaining - underlay
+            ):
                 report.fail("SOURCE_MISMATCH", "Source command count disagrees with statistics")
     report.obj = None
     report.source = None

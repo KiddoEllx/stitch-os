@@ -40,12 +40,13 @@ def _verify(
     thread = plan.initial_thread_id
     attached = False
     counts: Counter[str] = Counter()
-    lengths: dict[str, list[float]] = {"SOURCE": [], "TIE": [], "JUMP": []}
+    lengths: dict[str, list[float]] = {"UNDERLAY": [], "SOURCE": [], "TIE": [], "JUMP": []}
     sewn = []
     travel = [position]
     logical = 0
     next_source = 0
     cursor = 0
+    covering: str | None = None
     for block in ranges:
         report.source = block.source
         report.index = cursor
@@ -53,11 +54,16 @@ def _verify(
         if cursor != block.start or block.stop > len(plan.commands):
             report.fail("REPLAY_MISMATCH", "Missing command or invalid provenance range")
         begin = position
-        required_kind = "STITCH" if role in ("SOURCE", "TIE_IN", "TIE_OFF") else role
-        if role == "SOURCE":
+        copied = role in ("SOURCE", "UNDERLAY")
+        required_kind = "STITCH" if copied or role in ("TIE_IN", "TIE_OFF") else role
+        if covering is not None and (role != "SOURCE" or block.source.object_id != covering):
+            report.fail("UNDERLAY_MISMATCH", "Underlay must lead directly to its top stitches")
+        covering = block.source.object_id if role == "UNDERLAY" else None
+        if copied:
             f = fragments[next_source]
             if (
-                f.source != block.source
+                f.role != role
+                or f.source != block.source
                 or f.start != position
                 or thread != f.source.thread_id
                 or block.stop - cursor != len(f.commands)
@@ -86,7 +92,7 @@ def _verify(
         for j in range(block.start, block.stop):
             report.index = j
             cmd = plan.commands[j]
-            if role == "SOURCE":
+            if copied:
                 if cmd != f.commands[j - block.start] or not isinstance(cmd, Stitch):
                     report.fail(
                         "SOURCE_MISMATCH",
@@ -102,7 +108,7 @@ def _verify(
                 length = distance(position, cmd.target)
                 if not length:
                     report.fail("REPLAY_MISMATCH", "Zero-length stitch")
-                if role != "SOURCE" and (
+                if not copied and (
                     length > opts.tie_length_mm
                     or (
                         opts.maximum_tie_stitch_length_mm
@@ -110,7 +116,7 @@ def _verify(
                     )
                 ):
                     report.fail("INVALID_TIE", "Tie exceeds the configured length")
-                lengths["SOURCE" if role == "SOURCE" else "TIE"].append(length)
+                lengths[role if copied else "TIE"].append(length)
                 sewn.extend((position, cmd.target))
                 position = cmd.target
                 attached = True
@@ -155,7 +161,7 @@ def _verify(
             cursor += 1
         if role in ("TIE_IN", "TIE_OFF") and begin != position:
             report.fail("INVALID_TIE", "Anchor failed to return")
-        if role == "SOURCE" and position != f.end:
+        if copied and position != f.end:
             report.fail("ENDPOINT_MISMATCH", "Source endpoint changed")
     if (
         cursor != len(plan.commands)
@@ -188,6 +194,8 @@ def _verify(
         stitched_bounds=stitched,
         movement_bounds=from_points(chain(travel, sewn)),
         warning_count=sum(d.severity == Severity.WARNING for d in report.issues),
+        underlay_stitches=len(lengths["UNDERLAY"]),
+        underlay_length_mm=finite(fsum(lengths["UNDERLAY"])),
     )
 
 

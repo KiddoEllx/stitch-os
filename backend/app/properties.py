@@ -17,12 +17,22 @@ from app.domain.parameters import (
     TripleRunningParameters,
     Underlay,
     UnderlayLayer,
+    UnderlayType,
 )
 from app.engines.plan_review import EditSource
 from app.geometry.polygons import validate_polygon
 
 NONE = Underlay(layers=(UnderlayLayer(kind="NONE"),))
 TATAMI_MAX_MM = 4
+
+
+class UnderlayPatch(Value):
+    """Unset values keep those of the object's existing layer of the same kind."""
+
+    kind: UnderlayType
+    stitch_length_mm: Length | None = None
+    spacing_mm: Length | None = None
+    inset_mm: Length | None = None
 
 
 class PropertyPatch(Value):
@@ -35,6 +45,7 @@ class PropertyPatch(Value):
     row_spacing_mm: Length | None = None
     angle_deg: Number | None = None
     stagger: Stagger | None = None
+    underlay: tuple[UnderlayPatch, ...] | None = None
 
 
 class PropertyEdit(Value):
@@ -82,9 +93,24 @@ def fill_boundary(obj: EmbroideryObject) -> PolygonGeometry | None:
         return None
 
 
+def _underlay(old: Underlay, layers: tuple[UnderlayPatch, ...] | None) -> dict:
+    known = {layer.kind: layer.model_dump() for layer in old.layers}
+    merged = []
+    for layer in layers or ():
+        changes = layer.model_dump(exclude_unset=True)
+        if None in changes.values():
+            raise ValueError("Underlay values must be positive lengths.")
+        merged.append({**known.get(layer.kind, {}), **changes})
+    return {"layers": merged}
+
+
 def _patch(obj: EmbroideryObject, patch: PropertyPatch) -> EmbroideryObject:
     p = obj.parameters
     changes = patch.model_dump(exclude_unset=True)
+    if "underlay" in changes:
+        if not isinstance(p, SatinStitchParameters):
+            raise ValueError("Underlay is available on Satin only.")
+        changes["underlay"] = _underlay(p.underlay, patch.underlay)
     if isinstance(p, (RunningStitchParameters, TripleRunningParameters)):
         kind = changes.pop("stitch_type", p.stitch_type)
         if kind == "RUNNING":

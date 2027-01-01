@@ -96,8 +96,11 @@ Push-Location backend
 .\.venv\Scripts\python.exe -m benchmarks.satin_stitch
 .\.venv\Scripts\python.exe -m benchmarks.tatami_fill
 .\.venv\Scripts\python.exe -m benchmarks.stitch_sequence
+.\.venv\Scripts\python.exe -m benchmarks.underlay_sewout
 Pop-Location
 ```
+
+The last command writes a DST for a [Satin underlay sew-out](docs/SATIN_STITCH_ENGINE.md#underlay) into `.tools`. Its columns are, from left to right, None, Center run, Edge run, Zigzag and Edge run + Zigzag.
 
 From the root, run each block. Pytest and Rust integration tests start temporary Python services. The frontend suite uses controlled IPC responses.
 

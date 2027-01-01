@@ -1,12 +1,14 @@
-# Development status | 2026-12-31
+# Development status | 2027-01-01
 
 **Phase 03 — Image Processing**
 
-**Step 3.9 — Non-destructive thin color cleanup**
+**Step 3.9 — Non-destructive thin color cleanup**, followed by **Satin underlay**, brought forward from Phase 06
 
 **Application version 0.1.0**
 
 ## Scope implemented
+
+- After Step 3.9, [Satin underlay](SATIN_STITCH_ENGINE.md#underlay) was brought forward from Phase 06. Center run, Edge run and Zigzag sew before the top stitches of the same object, and [Properties](STITCH_VISUALIZATION.md#satin-underlay) offers five choices with editable length, spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 048 covers the separate pass, its role in the plan and the optional `inset_mm` field. No dependency, profile, encoder or database changes. Tatami underlay is a separate step. **Nothing has been tested on fabric.** The dashboard label still names Step 3.9.
 
 - Step 3.9 adds [Minimum color width](STITCH_VISUALIZATION.md#minimum-color-width) to Edit Image → Color Quantization. It is Off by default and accepts 3, 5 or 7 source pixels. Thin color areas take the nearest surviving color on the full-resolution labels, before separation and preview reduction. The panel shows changed and left pixel counts and warns that thin artwork lines can disappear. Decision 047 covers the rule and [version 9](STITCH_VISUALIZATION.md#file-format). Projects through version 8 load with it Off, and files without it keep their exact bytes. No vectorization, embroidery objects or dependencies were added.
 
@@ -90,6 +92,21 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 ## Automated tests on GitHub
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+
+## Satin underlay verification
+
+Run on 2026-12-31 and 2027-01-01 (UTC+01:00) on Windows 10 (build 19045), on branch `feat/satin-underlay`.
+
+- **Nothing changed with None.** Commands, source ranges, saved bytes, DST and thread sheet were hashed with the code before and after for the three built-in examples, with and without ties, and every local `.stitchos` file. All 183 entries matched. Many are copies, so they cover 46 distinct plans. Files the old code rejected are still rejected with the same message. Every file that opened saved again to identical bytes. A [file saved by the previous code](../backend/tests/satin_before_underlay.stitchos) keeps this covered.
+- [Engine tests](../backend/tests/satin_stitch/test_underlay.py) cover a straight 20 × 4 mm, tapered, curved, ring and 1 mm column: containment, order, exact arrival at the top start, stitch limits and repeatability. [Workspace tests](../backend/tests/test_underlay.py) cover edits, invalid values, save, reopen, undo, recovery and a DST read back by pyembroidery.
+- All 578 Python tests passed, with pip check and Ruff. All 32 Rust tests passed (one existing test is ignored), with cargo fmt, locked check and Clippy. ESLint, TypeScript and the Vite build passed.
+- **Frontend: every one of the 155 tests passed, but not in one run.** The full run passed 154 and one Viewer test hit the 5 s limit at 5.09 s. A second run of the Viewer file alone timed out in a different test. Chrome was using more than one core. Both tests then passed twice by themselves, and the unchanged Viewer file passed all 60.
+- `prettier --check` exited 1 for 15 files that this step did not change, because Git checked them out with CRLF. The same check with `--end-of-line auto` passed for all files.
+- `.\tests\phase02.ps1 -NativeOnly` exited 0 in [local evidence](../.tools/phase02-fead1e1e01574151bd3ee917b0e8a92c/) with clean shutdowns. Its new last part sets Edge run + Zigzag on a curved Satin column in the real app (82 to 145 sewn, 63 of them underlay), refuses an inset of 0, changes it to 0.7 mm, undoes and redoes, recovers the autosaved draft, saves, exports and reopens. The saved round trip was identical and pyembroidery read the 205 stitches of the plan. See the [screenshot](../.tools/phase02-fead1e1e01574151bd3ee917b0e8a92c/underlay-properties.png). An earlier attempt stopped before opening the app because its output was redirected in PowerShell.
+- The [sew-out file](../.tools/underlay-sewout-20270101-004856-573966/) has 603 stitches. pyembroidery read the same number and a 54 × 20 mm size. A [drawing of the decoded DST](../.tools/underlay-sewout-20270101-004856-573966/view.png) shows the five columns in the documented order.
+- **Cost:** no measurable slowdown with None. See the [alternating timings](SATIN_STITCH_ENGINE.md#cost-of-underlay). Single before and after runs of the benchmark were too noisy to compare. The timings with None predate the last small edits to the underlay code.
+- **Not checked:** fabric, a real machine, whether the starting values are suitable, release timing, Windows 11, a 100,000-stitch design with underlay, and the `phase01.ps1` and `reference.ps1` scripts.
+- **Limitations:** older builds reject files with active underlay or `inset_mm`. A file written outside the app that already had active Satin underlay settings, with a plan that did not sew them, no longer matches its regenerated plan and is rejected. The app never offered those settings, and no local file has them. Positive pull compensation moves the last underlay stitch outside the uncompensated column by up to the compensation.
 
 ## Lock stitch verification
 
@@ -492,8 +509,8 @@ Regression tests guard three findings during development. Ordered collections re
 - Satin generation has computational verification only. Correspondence and containment use linearized rails. Ambiguous alignment, folds and unsafe turns require revised guides or separate columns. Retraction and adaptive density can leave quality warnings. Machine sew-outs and fabric coverage have not been verified.
 - Tatami fill is computationally verified on linearized geometry. Strict movement limits may override local grid positions. Independent fragments require external positioning. Sampling metrics do not establish thread coverage. Fabric and machine behavior remain unverified.
 - Sequence replay requires the original generation results and policy. Explicit geometry bindings are caller assertions. Preserve options and provenance outside schema 1 for exact audits. An uncut jump may carry a thread float. Anchors and trim policies have not been verified on fabric.
-- Physical hoop containment and whole-project performance are unverified. No underlay generation, simulation or project migrations exist. Export checks a supplied usable polygon at original placement. Real machine clearances, jump-to-trim settings, palette assignment, anchoring and fabric sew-out remain operator checks.
+- Physical hoop containment and whole-project performance are unverified. Satin underlay is verified computationally only. No Tatami underlay, simulation or project migrations exist. Export checks a supplied usable polygon at original placement. Real machine clearances, jump-to-trim settings, palette assignment, anchoring and fabric sew-out remain operator checks.
 
 ## Next planned work
 
-Stop after Step 3.9. The roadmap lists no later Phase 03 step. Further work awaits separate authorization.
+Stop after Satin underlay. Tatami underlay is a separate step. A sew-out of the [five columns](SATIN_STITCH_ENGINE.md#underlay) is needed before the starting values can be trusted. Further work awaits separate authorization.

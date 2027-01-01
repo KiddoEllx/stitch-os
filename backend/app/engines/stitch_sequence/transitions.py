@@ -160,7 +160,7 @@ def assemble(
         emit(f, "JUMP", jumps)
         if opts.tie_in and (not previous or trim or change):
             emit(f, "TIE_IN", _tie(f, True, opts, report))
-        emit(f, "SOURCE", f.commands)
+        emit(f, f.role, f.commands)
         reserved -= len(f.commands)
         position = f.end
         previous = f

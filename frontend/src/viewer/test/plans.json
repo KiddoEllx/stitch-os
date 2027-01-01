@@ -831,6 +831,7 @@
       [0.0, 9.5, "A", true, 50, 59]
     ],
     "ties": 0,
+    "underlay": 0,
     "sewn": 200.0,
     "travel": 9.0
   },
@@ -1875,6 +1876,7 @@
       [0.0, 9.5, "A", true, 46, 59]
     ],
     "ties": 0,
+    "underlay": 0,
     "sewn": 184.0,
     "travel": 25.0
   },
@@ -2669,7 +2671,639 @@
       [20.0, 0.5, "A", true, 50, 51]
     ],
     "ties": 12,
+    "underlay": 0,
     "sewn": 112.02499609497022,
     "travel": 2.0615528128088303
+  },
+  "underlay": {
+    "view": {
+      "design_id": "design",
+      "name": "Sample",
+      "revision": 7,
+      "palette": {
+        "threads": [
+          {
+            "id": "A",
+            "name": "A",
+            "color": {
+              "red": 0,
+              "green": 17,
+              "blue": 255
+            }
+          },
+          {
+            "id": "B",
+            "name": "B",
+            "color": {
+              "red": 0,
+              "green": 17,
+              "blue": 255
+            }
+          }
+        ]
+      },
+      "plan": {
+        "schema_version": 1,
+        "id": "sequence-design-r7",
+        "source_design_id": "design",
+        "source_revision": 7,
+        "initial_position": {
+          "x": -2.0,
+          "y": 0.0
+        },
+        "initial_thread_id": "A",
+        "commands": [
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": -1.5,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": -2.0,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": -0.5,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "TRIM"
+          },
+          {
+            "kind": "COLOR_CHANGE",
+            "thread_id": "B"
+          },
+          {
+            "kind": "JUMP",
+            "target": {
+              "x": 0.5,
+              "y": 4.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.0,
+              "y": 4.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.5,
+              "y": 4.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.5,
+              "y": 4.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.5,
+              "y": 4.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.25,
+              "y": 2.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.06666666666666667,
+              "y": 2.6666666666666665
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.13333333333333333,
+              "y": 5.333333333333333
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.2,
+              "y": 8.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.2666666666666667,
+              "y": 5.333333333333334
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.33333333333333337,
+              "y": 2.666666666666667
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.4,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.4666666666666667,
+              "y": 2.6666666666666665
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.5333333333333333,
+              "y": 5.333333333333333
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.6,
+              "y": 8.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.6666666666666667,
+              "y": 5.333333333333334
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.7333333333333334,
+              "y": 2.666666666666667
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.8,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.8666666666666667,
+              "y": 2.6666666666666665
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 0.9333333333333333,
+              "y": 5.333333333333333
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.0,
+              "y": 8.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.0666666666666667,
+              "y": 5.333333333333334
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.1333333333333333,
+              "y": 2.666666666666667
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.2,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.2666666666666666,
+              "y": 2.6666666666666665
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.3333333333333333,
+              "y": 5.333333333333333
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.4,
+              "y": 8.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.4666666666666668,
+              "y": 5.333333333333334
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.5333333333333332,
+              "y": 2.666666666666667
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.6,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.666666666666667,
+              "y": 2.6666666666666665
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.7333333333333334,
+              "y": 5.333333333333333
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.8,
+              "y": 8.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.8666666666666667,
+              "y": 5.333333333333334
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.9333333333333333,
+              "y": 2.666666666666667
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 2.0,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 1.9875039044198985,
+              "y": 0.4998438232040614
+            }
+          },
+          {
+            "kind": "STITCH",
+            "target": {
+              "x": 2.0,
+              "y": 0.0
+            }
+          },
+          {
+            "kind": "END"
+          }
+        ],
+        "finalized": true
+      },
+      "provenance": [
+        {
+          "start": 0,
+          "stop": 2,
+          "role": "TIE_IN",
+          "source": {
+            "object_id": "run",
+            "revision": 7,
+            "thread_id": "A",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 2,
+          "stop": 3,
+          "role": "SOURCE",
+          "source": {
+            "object_id": "run",
+            "revision": 7,
+            "thread_id": "A",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 3,
+          "stop": 5,
+          "role": "TIE_OFF",
+          "source": {
+            "object_id": "run",
+            "revision": 7,
+            "thread_id": "A",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 5,
+          "stop": 6,
+          "role": "TRIM",
+          "source": {
+            "object_id": "run",
+            "revision": 7,
+            "thread_id": "A",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 6,
+          "stop": 7,
+          "role": "COLOR_CHANGE",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 7,
+          "stop": 8,
+          "role": "JUMP",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 8,
+          "stop": 10,
+          "role": "TIE_IN",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 10,
+          "stop": 14,
+          "role": "UNDERLAY",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 0,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 14,
+          "stop": 44,
+          "role": "SOURCE",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 1,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 44,
+          "stop": 46,
+          "role": "TIE_OFF",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 1,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        },
+        {
+          "start": 46,
+          "stop": 47,
+          "role": "END",
+          "source": {
+            "object_id": "satin",
+            "revision": 7,
+            "thread_id": "B",
+            "ordinal": 1,
+            "region_id": null,
+            "row_id": null,
+            "interval_id": null
+          }
+        }
+      ],
+      "diagnostics": [],
+      "outlines": [
+        {
+          "thread_id": "A",
+          "path": {
+            "kind": "polyline",
+            "points": [
+              {
+                "x": -2.0,
+                "y": 0.0
+              },
+              {
+                "x": 0.0,
+                "y": 0.0
+              }
+            ],
+            "closed": false
+          }
+        },
+        {
+          "thread_id": "B",
+          "path": {
+            "kind": "vector_path",
+            "segments": [
+              {
+                "start": {
+                  "x": 0.0,
+                  "y": 0.0
+                },
+                "end": {
+                  "x": 2.0,
+                  "y": 0.0
+                },
+                "kind": "line"
+              }
+            ],
+            "closed": false
+          }
+        },
+        {
+          "thread_id": "B",
+          "path": {
+            "kind": "vector_path",
+            "segments": [
+              {
+                "start": {
+                  "x": 0.0,
+                  "y": 8.0
+                },
+                "end": {
+                  "x": 2.0,
+                  "y": 8.0
+                },
+                "kind": "line"
+              }
+            ],
+            "closed": false
+          }
+        }
+      ]
+    },
+    "checkpoints": [
+      [-2.0, 0.0, "A", false, 0, 0],
+      [-1.5, 0.0, "A", true, 1, 1],
+      [-2.0, 0.0, "A", true, 2, 2],
+      [0.0, 0.0, "A", true, 3, 3],
+      [-0.5, 0.0, "A", true, 4, 4],
+      [0.0, 0.0, "A", true, 5, 5],
+      [0.0, 0.0, "A", false, 5, 5],
+      [0.0, 0.0, "B", false, 5, 5],
+      [0.5, 4.0, "B", false, 5, 6],
+      [1.0, 4.0, "B", true, 6, 7],
+      [0.5, 4.0, "B", true, 7, 8],
+      [1.5, 4.0, "B", true, 8, 9],
+      [0.5, 4.0, "B", true, 9, 10],
+      [0.25, 2.0, "B", true, 10, 11],
+      [0.0, 0.0, "B", true, 11, 12],
+      [0.06666666666666667, 2.6666666666666665, "B", true, 12, 13],
+      [0.13333333333333333, 5.333333333333333, "B", true, 13, 14],
+      [0.2, 8.0, "B", true, 14, 15],
+      [0.2666666666666667, 5.333333333333334, "B", true, 15, 16],
+      [0.33333333333333337, 2.666666666666667, "B", true, 16, 17],
+      [0.4, 0.0, "B", true, 17, 18],
+      [0.4666666666666667, 2.6666666666666665, "B", true, 18, 19],
+      [0.5333333333333333, 5.333333333333333, "B", true, 19, 20],
+      [0.6, 8.0, "B", true, 20, 21],
+      [0.6666666666666667, 5.333333333333334, "B", true, 21, 22],
+      [0.7333333333333334, 2.666666666666667, "B", true, 22, 23],
+      [0.8, 0.0, "B", true, 23, 24],
+      [0.8666666666666667, 2.6666666666666665, "B", true, 24, 25],
+      [0.9333333333333333, 5.333333333333333, "B", true, 25, 26],
+      [1.0, 8.0, "B", true, 26, 27],
+      [1.0666666666666667, 5.333333333333334, "B", true, 27, 28],
+      [1.1333333333333333, 2.666666666666667, "B", true, 28, 29],
+      [1.2, 0.0, "B", true, 29, 30],
+      [1.2666666666666666, 2.6666666666666665, "B", true, 30, 31],
+      [1.3333333333333333, 5.333333333333333, "B", true, 31, 32],
+      [1.4, 8.0, "B", true, 32, 33],
+      [1.4666666666666668, 5.333333333333334, "B", true, 33, 34],
+      [1.5333333333333332, 2.666666666666667, "B", true, 34, 35],
+      [1.6, 0.0, "B", true, 35, 36],
+      [1.666666666666667, 2.6666666666666665, "B", true, 36, 37],
+      [1.7333333333333334, 5.333333333333333, "B", true, 37, 38],
+      [1.8, 8.0, "B", true, 38, 39],
+      [1.8666666666666667, 5.333333333333334, "B", true, 39, 40],
+      [1.9333333333333333, 2.666666666666667, "B", true, 40, 41],
+      [2.0, 0.0, "B", true, 41, 42],
+      [1.9875039044198985, 0.4998438232040614, "B", true, 42, 43],
+      [2.0, 0.0, "B", true, 43, 44],
+      [2.0, 0.0, "B", true, 43, 44]
+    ],
+    "ties": 8,
+    "underlay": 4,
+    "sewn": 92.0561249691195,
+    "travel": 4.031128874149275
   }
 }

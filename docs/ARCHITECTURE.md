@@ -109,7 +109,7 @@ The caller supplies the source revision. Keep generation settings alongside the 
 
 Step 1.5 adds [app/engines/satin_stitch](../backend/app/engines/satin_stitch). The [satin contract](SATIN_STITCH_ENGINE.md) maps two existing rail paths through ordered guide pairs, measures a midpoint path and samples alternating positions. The engine checks the complete traversal in a planar region through the private geometry adapter. It validates compensation and movement subdivision before publishing an immutable STITCH fragment. It reuses the running engine's status and diagnostic types. No graph, HTTP, storage or desktop services participate.
 
-The caller chooses the spacing convention and supplies the source revision. The object retains its editable rails, parameters and underlay. Step 1.7 handles revision and thread checks, positioning and finalization.
+The caller chooses the spacing convention and supplies the source revision. The object retains its editable rails, parameters and underlay. [underlay.py](../backend/app/engines/satin_stitch/underlay.py) turns the underlay layers into a separate pass on the same guided sections, and the sequencer keeps it apart with its own UNDERLAY role. Step 1.7 handles revision and thread checks, positioning and finalization.
 
 ## Tatami fill generation
 

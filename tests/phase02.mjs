@@ -465,6 +465,95 @@ async function restore() {
   await screenshot("command-22");
   await pair("hole");
   record("legacy DST", true, get("hole.dst").equals(get("hole.expected.dst")));
+  await underlay();
+}
+
+async function underlay() {
+  await file("mixed.stitchos");
+  const original = await source();
+  const first = original.design.revision;
+  const inset = 'aside input[name="EDGE_RUN.inset_mm"]';
+  const canApply = () =>
+    evaluate(
+      `!document.querySelector('.property-actions button[type=submit]').disabled`,
+    );
+  await press("Both");
+  await inspector();
+  await tab("Layers");
+  await click('aside [aria-label="Select Satin column 2"]');
+  await tab("Properties");
+  await visible("aside select[name=underlay]");
+  record(
+    "underlay default",
+    ["NONE", 0],
+    await evaluate(
+      `[document.querySelector('aside select[name=underlay]').value,probe.plan.underlay]`,
+    ),
+  );
+  await input("aside select[name=underlay]", "EDGE_RUN+ZIGZAG");
+  await press("Apply");
+  await rev(first + 1);
+  const added = await source();
+  const count = await evaluate("probe.plan.underlay");
+  assert.ok(count > 0);
+  await screenshot("underlay-properties");
+  await input(inset, "0");
+  record(
+    "invalid inset keeps plan",
+    [false, first + 1],
+    [await canApply(), await evaluate("probe.plan.revision")],
+  );
+  await input(inset, "0.7");
+  await press("Apply");
+  await rev(first + 2);
+  const edited = await source();
+  assert.notDeepEqual(edited, added);
+  await focus();
+  await ctrl("z");
+  await rev(first + 1);
+  assert.deepEqual(await source(), added);
+  await ctrl("z");
+  await rev(first);
+  assert.deepEqual(await source(), original);
+  await ctrl("y");
+  await rev(first + 1);
+  await ctrl("y");
+  await rev(first + 2);
+  record("underlay undo and redo", true, true, { stitches: count });
+  // Recover a copy of the autosaved draft through the native command.
+  const copy = crypto.randomUUID();
+  const settings = JSON.stringify(edited.design.layers);
+  let draft;
+  await until(() => {
+    if (drafts().length !== 1) return false;
+    draft = readFileSync(join(root, drafts()[0]));
+    return JSON.parse(draft).source.design.revision === first + 2;
+  }, "underlay autosave");
+  writeFileSync(join(root, copy + ".draft"), draft, { flag: "wx" });
+  const recovered = await evaluate(`(async()=>{
+    const data=await window.__TAURI_INTERNALS__.invoke("open_project",{id:"${copy}",recover:true});
+    const view=JSON.parse(new TextDecoder().decode(new Uint8Array(data,1)));
+    await window.__TAURI_INTERNALS__.invoke("release_project",{id:"${copy}",retire:true,discard:false});
+    return {layers:JSON.stringify(view.edit_source.design.layers),roles:view.provenance.map(b=>b.role)};
+  })()`);
+  unlinkSync(join(root, copy + ".draft"));
+  assert.ok(recovered.roles.includes("UNDERLAY"));
+  assert.ok(settings.includes('"inset_mm":0.7'));
+  record(
+    "underlay recovery",
+    true,
+    recovered.layers.includes('"inset_mm":0.7'),
+  );
+  await saveAs("underlay");
+  await pair("underlay");
+  await file("underlay.stitchos");
+  assert.deepEqual(await source(), edited);
+  await saveAs("underlay-roundtrip");
+  record(
+    "underlay round trip",
+    true,
+    get("underlay.stitchos").equals(get("underlay-roundtrip.stitchos")),
+  );
 }
 
 async function workload() {
