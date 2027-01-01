@@ -97,7 +97,7 @@ function regenerationWarning(replay: Replay, recovered: boolean) {
     "The saved stitches did not match this version of STITCH OS, so they were regenerated from the design. " +
     `Stitches: ${before} saved, ${after} now. Check them before exporting. ` +
     (recovered
-      ? "Save to keep the result."
+      ? "The recovery copy stays unchanged until you edit or save."
       : "The file on disk stays unchanged until you save.")
   );
 }
@@ -360,7 +360,10 @@ function DocumentViewer({ initial, back }: ViewerProps) {
               : undefined;
           request.accepted?.(data.replay);
           if (replacing) {
-            const files = new ProjectFiles(native?.id);
+            const files = new ProjectFiles(
+              native?.id,
+              native?.recover ? nextHistory?.entries[0] : undefined,
+            );
             adopted = true;
             const saved = native?.recover
               ? undefined
