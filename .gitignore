@@ -1,18 +1,40 @@
+# Local toolchain and test evidence
 /.tools/
 /graphify-out/
+# A PowerShell cache found in the original Windows checkout
 /Microsoft/Windows/PowerShell/ModuleAnalysisCache
+
+# Secrets and local data
 .env
 .env.*
 !.env.example
 *.sqlite3*
 *.log
+
+# Python
 __pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
 .pytest_cache/
 .ruff_cache/
-.venv/
+.coverage
+.coverage.*
+
+# Node and Vite
 node_modules/
 dist/
 coverage/
+*.tsbuildinfo
+
+# Rust and Tauri
 target/
 frontend/src-tauri/gen/
-*.tsbuildinfo
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+[Dd]esktop.ini

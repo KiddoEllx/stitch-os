@@ -1,0 +1,10 @@
+# Commit and check out text with LF, so Prettier passes with core.autocrlf on.
+* text=auto eol=lf
+
+# Tests compare these byte for byte. Never convert them.
+*.stitchos -text
+*.dst binary
+
+*.ico binary
+*.png binary
+*.jpg binary
