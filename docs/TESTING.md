@@ -73,7 +73,9 @@ node .\scripts\desktop.mjs cargo test --locked cleanup_at_the_pixel_limit -- --i
 
 ## Desktop checks
 
-Close every STITCH OS window and keep the Windows session unlocked. The scripts control their own native dialogs, use fresh profiles and never need your projects. A missing prerequisite or failed stage stops the run with an error.
+Close every STITCH OS window and keep the Windows session unlocked. The scripts control their own native dialogs, use a temporary database and never need your projects. A missing prerequisite or failed stage stops the run with an error.
+
+`phase02.ps1` and `reference.ps1` also use a disposable app profile. **`desktop.ps1` and `phase01.ps1` use your normal `app.stitchos.desktop` profile**, so they can meet your own recovery drafts and viewer preferences. Save or recover your drafts before running them.
 
 | Script | Covers | Evidence |
 | --- | --- | --- |
@@ -82,7 +84,7 @@ Close every STITCH OS window and keep the Windows session unlocked. The scripts 
 | `.\tests\phase02.ps1` | [Phase 02 editor audit](PHASE_02_E2E_REPORT.md), including all suites. `-NativeOnly` skips the suites and static checks. | `.tools\phase02-<GUID>` |
 | `.\tests\reference.ps1` | Reference images, see below | `.tools\reference-<GUID>` |
 
-Disposable WebView2 profiles and recovery directories are under `%LOCALAPPDATA%\app.stitchos.<run>`.
+The disposable profiles, with their recovery directories, are under `%LOCALAPPDATA%\app.stitchos.<run>`.
 
 ### Reference image stages
 

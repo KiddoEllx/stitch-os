@@ -20,5 +20,5 @@ Rules that existing files and users depend on. Read them before changing generat
 
 ## User data
 
-- Never delete or overwrite a user's recovery drafts, projects or database. Desktop tests use isolated profiles.
+- Never delete or overwrite a user's recovery drafts, projects or database. The Phase 02 and reference image scripts use isolated profiles. `desktop.ps1` and `phase01.ps1` do not, see [testing](TESTING.md#desktop-checks).
 - Keep `.tools/` on the development machine. It holds the evidence cited in the [verification log](history/VERIFICATION_LOG.md).
