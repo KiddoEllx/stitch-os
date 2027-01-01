@@ -3,7 +3,13 @@
 from enum import StrEnum
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, StrictInt, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    StrictInt,
+    model_serializer,
+    model_validator,
+)
 
 from .common import Length, Number, Ordered, Value
 from .geometry import ManualStitchPath
@@ -30,6 +36,7 @@ class UnderlayLayer(Value):
     kind: UnderlayType
     stitch_length_mm: Length | None = None
     spacing_mm: Length | None = None
+    inset_mm: Length | None = None
 
     @model_validator(mode="after")
     def settings(self) -> Self:
@@ -38,7 +45,17 @@ class UnderlayLayer(Value):
         rows = self.kind in (UnderlayType.ZIGZAG, UnderlayType.TATAMI)
         if rows != (self.spacing_mm is not None):
             raise ValueError("spacing_mm is required only for ZIGZAG or TATAMI underlay")
+        if self.kind == UnderlayType.NONE and self.inset_mm is not None:
+            raise ValueError("NONE forbids inset_mm")
         return self
+
+    @model_serializer(mode="wrap")
+    def omit_absent_inset(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        # Files saved before insets existed lack this key and must keep their exact bytes.
+        data = handler(self)
+        if self.inset_mm is None:
+            data.pop("inset_mm", None)
+        return data
 
 
 class Underlay(Value):

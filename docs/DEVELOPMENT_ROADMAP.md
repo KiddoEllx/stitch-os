@@ -51,6 +51,13 @@ The roadmap describes intended work. Completion and verification are recorded in
 | 3.8 | [Non-destructive color separation](STITCH_VISUALIZATION.md#color-separation) · per-color visibility and temporary Solo for the quantized reference · complete |
 | 3.9 | [Non-destructive thin color cleanup](STITCH_VISUALIZATION.md#minimum-color-width) · optional minimum color width of 3, 5 or 7 source pixels after quantization · complete |
 
+## Brought forward from Phase 06
+
+| Scope | State |
+| --- | --- |
+| [Satin underlay](SATIN_STITCH_ENGINE.md#underlay) · Center run, Edge run and Zigzag with editable length, spacing and inset | Complete in software, not tested on fabric |
+| Tatami underlay | Separate step, not started |
+
 ## Subsequent phases
 
 | Phase | Scope |

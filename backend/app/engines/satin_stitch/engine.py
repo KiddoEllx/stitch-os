@@ -27,6 +27,7 @@ from .models import (
     SatinStitchResult,
 )
 from .sampling import Grid, needle, offset, sample
+from .underlay import check_layers, generate_underlay, has_underlay
 
 _REVISION = TypeAdapter(Revision)
 
@@ -268,7 +269,7 @@ def generate(
     exit_point: Point2D | None = None,
     source_revision: int | None = None,
 ) -> SatinStitchResult:
-    """Generate only alternating satin movements and their optional split pieces."""
+    """Generate alternating satin movements, optional split pieces and separate underlay."""
     obj = source.id if isinstance(source, EmbroideryObject) else None
     thread = source.thread_id if isinstance(source, EmbroideryObject) else None
     effective = None
@@ -291,6 +292,7 @@ def generate(
             raise Failure(stage, "Supply SATIN parameters")
         effective = SatinStitchParameters.model_validate(parameters)
         p = effective
+        check_layers(p)
         if options.minimum_preferred_stitch_length_mm > (
             p.split.maximum_piece_length_mm if p.split else p.maximum_stitch_length_mm
         ):
@@ -318,6 +320,19 @@ def generate(
             raise Failure("ENTRY_EXIT_CONFLICT", "Adjust direction, starting rail or seam")
         diagnostics = _quality(path, grid, pitch, options, obj)
         commands, lengths = _emit(points, grid, p, options, diagnostics, obj)
+        underlay_start, underlay = None, ()
+        if has_underlay(p):
+            underlay_start, underlay, issues = generate_underlay(
+                path,
+                _ribbon(path.sections, path.closed, False),
+                p,
+                options,
+                grid.samples[0].side,
+                points[0],
+                options.maximum_generated_stitches - len(commands),
+                obj,
+            )
+            diagnostics.extend(issues)
         warnings = sum(d.severity == Severity.WARNING for d in diagnostics)
         widths = [s.width_mm for s in path.sections]
         # Simpson integration captures width changes inside oblique cells.
@@ -368,6 +383,8 @@ def generate(
             commands,
             stats,
             path,
+            underlay_start,
+            underlay,
         )
     except Failure as exc:
         issue = SatinDiagnostic(

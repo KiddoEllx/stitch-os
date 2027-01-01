@@ -94,8 +94,11 @@ def decode(folder: Path, key: str, project: str) -> dict:
 def compare(folder: Path) -> dict:
     results = {
         key: decode(folder, key, "badge" if key == "restored" else key)
-        for key in ("badge", "restored", "mixed", "large")
+        for key in ("badge", "restored", "mixed", "large", "underlay")
     }
+    saved = open_workspace((folder / "underlay.stitchos").read_bytes())
+    assert sum(b["role"] == "UNDERLAY" for b in saved.provenance) == 1
+    assert results["underlay"]["sewn"] > results["mixed"]["sewn"]
     assert results["badge"] == results["restored"]
     for suffix in ("dst", "txt", "stitchos"):
         original = (folder / f"badge.{suffix}").read_bytes()

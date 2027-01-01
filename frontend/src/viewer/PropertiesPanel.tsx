@@ -2,14 +2,25 @@ import { useEffect, useState } from "react";
 import { cancelField, useDismiss } from "./shortcuts";
 import type { Replay, StitchSettings } from "./replay";
 import type { PropertyChange } from "./selection";
+import {
+  chooseUnderlay,
+  underlayChoices,
+  underlayForm,
+  type UnderlayDraft,
+  type UnderlayKey,
+} from "./underlay";
 import "./properties.css";
 
-export function selectionCount(r: Replay, ids: string[]) {
+export function selectionCount(
+  r: Replay,
+  ids: string[],
+  roles = ["SOURCE", "UNDERLAY"],
+) {
   if (!r.provenance) return;
   const selected = new Set(ids);
   let sewn = 0;
   for (const block of r.provenance)
-    if (block.role === "SOURCE" && selected.has(block.source.object_id))
+    if (roles.includes(block.role) && selected.has(block.source.object_id))
       sewn += r.stitches[block.stop]! - r.stitches[block.start]!;
   return sewn;
 }
@@ -38,7 +49,8 @@ const lengths = {
 type Field = keyof typeof lengths;
 type Draft = Partial<
   Record<Field | "split" | "stagger" | "stitch_type", string>
->;
+> &
+  UnderlayDraft;
 type Props = {
   anglePreview?: number;
   r: Replay;
@@ -119,10 +131,19 @@ export function PropertiesPanel({
   const threadId = shared(objects.map((o) => o.thread_id));
   const thread = r.threads.findIndex((t) => t.id === threadId);
   const count = selectionCount(r, ids);
+  const underlaid = selectionCount(r, ids, ["UNDERLAY"]);
+  const underlay = satin ? underlayForm(params, draft) : undefined;
+  const skipped = r.diagnostics.filter(
+    (d) =>
+      d.code === "UNDERLAY_SKIPPED" && ids.includes(d.source_object_id ?? ""),
+  );
   const split = shared(params.map((p) => (p.split ? "on" : "off")));
   const splitOn = (draft.split ?? split) === "on";
   const patch: PropertyChange["properties"] = {};
-  const errors: Partial<Record<Field, string>> = {};
+  const errors: Partial<Record<Field | UnderlayKey, string>> = {
+    ...underlay?.errors,
+  };
+  if (underlay?.patch) patch.underlay = underlay.patch;
   const fields: Field[] = [];
   if (tatami) fields.push("row_spacing_mm");
   if (length) fields.push("stitch_length_mm");
@@ -178,7 +199,7 @@ export function PropertiesPanel({
   }
   const invalid = Object.keys(errors).length > 0;
   function change(key: keyof Draft, text: string, original?: number | string) {
-    const next = { ...draft };
+    let next = { ...draft };
     if (
       text === String(original) ||
       (typeof original === "number" && text && Number(text) === original)
@@ -186,10 +207,11 @@ export function PropertiesPanel({
       delete next[key];
     else next[key] = text;
     if (key === "split") delete next.piece;
+    if (key === "underlay") next = chooseUnderlay(next, text);
     setDraft(next);
   }
   function choice(
-    key: "stitch_type" | "split" | "stagger",
+    key: "stitch_type" | "split" | "stagger" | "underlay",
     label: string,
     value: string | undefined,
     options: Record<string, string>,
@@ -209,7 +231,7 @@ export function PropertiesPanel({
           )}
           {value === "custom" && (
             <option value="custom" disabled>
-              Custom repeat
+              {key === "underlay" ? "Custom layers" : "Custom repeat"}
             </option>
           )}
           {Object.entries(options).map(([k, name]) => (
@@ -230,6 +252,13 @@ export function PropertiesPanel({
           ? " per side"
           : " · boundary offset"
         : "");
+    return entry(key, label, original);
+  }
+  function entry(
+    key: Field | UnderlayKey,
+    label: string,
+    original?: number | null,
+  ) {
     return (
       <div key={key}>
         <label>
@@ -249,7 +278,7 @@ export function PropertiesPanel({
             }
             aria-invalid={!!errors[key]}
             aria-describedby={errors[key] ? key + "-error" : undefined}
-            onChange={(e) => change(key, e.target.value, original)}
+            onChange={(e) => change(key, e.target.value, original ?? undefined)}
           />
         </label>
         {errors[key] && (
@@ -270,6 +299,7 @@ export function PropertiesPanel({
       <div className="sub">
         {type?.replaceAll("_", " ") ?? "Mixed stitch types"} ·{" "}
         {count == null ? "Count unavailable" : count + " sewn"}
+        {!!underlaid && ` · ${underlaid} underlay`}
       </div>
       <div className="active">
         {thread >= 0 ? (
@@ -338,6 +368,28 @@ export function PropertiesPanel({
                   on: "On",
                 })}
                 {splitOn && numeric("piece")}
+                {choice(
+                  "underlay",
+                  "Underlay",
+                  underlay!.original,
+                  underlayChoices,
+                )}
+                {underlay!.groups.map(({ kind, name, fields }) => (
+                  <div
+                    key={kind}
+                    role="group"
+                    aria-label={name + " settings"}
+                    className="underlay-layer"
+                  >
+                    <div className="sub">{name} · Not tested on fabric</div>
+                    {fields.map((f) => entry(f.key, f.label, f.value))}
+                  </div>
+                ))}
+                {skipped.map((d, i) => (
+                  <p key={i} role="status">
+                    {d.message}
+                  </p>
+                ))}
               </>
             )}
             {tatami && (

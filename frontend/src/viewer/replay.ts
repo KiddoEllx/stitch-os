@@ -36,6 +36,14 @@ interface SourceRange {
   role: string;
   source: { object_id: string; row_id?: number; interval_id?: number };
 }
+export type UnderlayKind =
+  "NONE" | "CENTER_RUN" | "EDGE_RUN" | "ZIGZAG" | "TATAMI";
+export interface UnderlayLayer {
+  kind: UnderlayKind;
+  stitch_length_mm?: number | null;
+  spacing_mm?: number | null;
+  inset_mm?: number;
+}
 export interface StitchSettings {
   stitch_type: string;
   path?: { positions: Point[] };
@@ -48,6 +56,7 @@ export interface StitchSettings {
   angle_deg?: number;
   stagger?: { offset_fraction: number; cycle_rows: number } | null;
   pull_compensation_mm?: number;
+  underlay?: { layers: UnderlayLayer[] };
 }
 export type Rung = { kind: "line"; start: Point; end: Point };
 export type Column = {
@@ -98,7 +107,11 @@ export interface Preview {
     finalized: boolean;
     commands: Command[];
   };
-  diagnostics: { code: string; message: string }[];
+  diagnostics: {
+    code: string;
+    message: string;
+    source_object_id?: string | null;
+  }[];
   provenance?: SourceRange[];
   outlines?: Outline[];
 }
@@ -243,9 +256,12 @@ export function indexPlan(input: Preview) {
   }
   requireValid(penetrations.length);
   let ties: number | undefined;
+  let underlay: number | undefined;
   if (provenance) {
     ties = 0;
+    underlay = 0;
     let end = 0;
+    let covering: string | undefined;
     for (const b of provenance) {
       requireValid(
         b.start === end &&
@@ -254,9 +270,22 @@ export function indexPlan(input: Preview) {
           b.stop <= n,
       );
       end = b.stop;
+      // Underlay leads straight into the top stitches of the same object.
+      requireValid(
+        covering === undefined ||
+          (b.role === "SOURCE" && b.source.object_id === covering),
+      );
+      covering = undefined;
+      if (b.role === "UNDERLAY") {
+        requireValid(
+          stitches[b.stop]! - stitches[b.start]! === b.stop - b.start,
+        );
+        underlay += b.stop - b.start;
+        covering = b.source.object_id;
+      }
       if (b.role === "TIE_IN" || b.role === "TIE_OFF") ties += b.stop - b.start;
     }
-    requireValid(end === n);
+    requireValid(end === n && covering === undefined);
   }
   return {
     name,
@@ -285,6 +314,7 @@ export function indexPlan(input: Preview) {
     changes,
     threadOrder,
     ties,
+    underlay,
     stops,
     penetrations,
   };
@@ -368,6 +398,7 @@ export function emptyReplay(source: {
     diagnostics: [],
     provenance: undefined,
     ties: undefined,
+    underlay: undefined,
   };
 }
 

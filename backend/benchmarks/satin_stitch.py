@@ -11,7 +11,7 @@ import pydantic
 import shapely
 
 from app.domain.geometry import SatinColumn
-from app.domain.parameters import SatinStitchParameters
+from app.domain.parameters import SatinStitchParameters, Underlay, UnderlayLayer
 from app.engines.satin_stitch import Status, column_from_rails, generate
 from tests.satin_stitch import circle, curved, line, opts, p, params, straight
 
@@ -38,6 +38,25 @@ def workloads() -> Iterator[tuple[str, SatinColumn, SatinStitchParameters, int |
     yield "circle", column_from_rails(circle(20), circle(25)), params(), None
     yield "split", straight(8, 200), params(maximum=3, split=3), 3000
     yield "compensated", straight(length=200), params(comp=0.2), 1000
+    ring = column_from_rails(circle(20), circle(25))
+    for name, kinds in (
+        ("center run", ("CENTER_RUN",)),
+        ("edge run", ("EDGE_RUN",)),
+        ("zigzag", ("ZIGZAG",)),
+        ("edge run + zigzag", ("EDGE_RUN", "ZIGZAG")),
+    ):
+        layers = tuple(
+            UnderlayLayer(
+                kind=kind,
+                stitch_length_mm=2.5,
+                inset_mm=0.5,
+                spacing_mm=2.0 if kind == "ZIGZAG" else None,
+            )
+            for kind in kinds
+        )
+        settings = params().model_copy(update={"underlay": Underlay(layers=layers)})
+        yield f"straight 1000, {name}", straight(length=200), settings, 1000
+        yield f"circle, {name}", ring, settings, None
 
 
 def main() -> None:

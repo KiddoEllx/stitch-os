@@ -229,3 +229,15 @@ After Step 3.8, hiding a color could leave a faint line. Separation was correct.
 Clean the labels instead of the RGB pixels, so no new colors appear, and do it at full resolution before separation, so counts, visibility and later tracing agree. Use coverage by an N × N square instead of connected area, because a long thin line can have a large area. Take the nearest surviving color with palette order for ties, so scan order cannot change the result. Transparency blocks spreading, so colors never jump across a gap. Isolated specks stay and are counted instead of being deleted, because removing them would change transparency.
 
 Keep it Off by default, because the rule cannot tell a blended edge from a thin line in the artwork. Offer 3, 5 and 7 only. Save it in version 9, which appends one byte to the version 8 fields and allows zero hidden colors. Files without the setting keep their exact bytes. Repeat quantization on a width change instead of caching a second label plane.
+
+## 048 · Satin underlay as its own pass
+
+Satin columns had underlay settings that sewed nothing (decision 012). Generate CENTER_RUN, EDGE_RUN and ZIGZAG in the Satin engine, because they need its guided sections, and return them apart from the top commands. The sequencer gives them the role UNDERLAY so counts, labels and replay can tell them from the top stitches. Reject TATAMI on Satin. Tatami underlay is a separate step.
+
+Sew every layer out and back, or twice around a closed column. The pass then ends beside the first top penetration and needs no jump or trim. The cost is double coverage. Skip a whole layer that does not fit instead of sewing part of it, and warn.
+
+Two requirements conflict when pull compensation is positive: underlay stays inside the uncompensated column, and it ends exactly where the top starts, which is then outside. Let only the arriving stitch leave the column, by at most the compensation.
+
+Opening a file compares it with a full dump of the source. Add `inset_mm` as an optional field that is left out when unset, so existing files open and keep their bytes. Leave the generator and sequence options, both workspace profiles and `workspace_version` unchanged. The engine default of 0.5 mm is frozen for the same reason. Older builds reject files that contain `inset_mm`.
+
+The starting values are guesses made without a machine. Keep None as the default, make each value editable per layer and show "Not tested on fabric" beside them, so a sew-out can correct them without code changes. No quality claim is made.

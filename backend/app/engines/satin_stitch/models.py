@@ -127,3 +127,6 @@ class SatinStitchResult:
     commands: tuple[Stitch, ...] = ()
     statistics: SatinStatistics | None = None
     correspondence: "Correspondence | None" = None
+    # Sewn before `commands`, from `underlay_start` to `initial_position`.
+    underlay_start: Point2D | None = None
+    underlay: tuple[Stitch, ...] = ()

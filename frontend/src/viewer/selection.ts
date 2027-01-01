@@ -1,3 +1,4 @@
+import type { UnderlayPatch } from "./underlay";
 import type {
   Bounds,
   Column,
@@ -34,8 +35,11 @@ export type LayerChange = {
 };
 export type PropertyChange = {
   object_ids: string[];
-  properties: Partial<Omit<StitchSettings, "repeat_count" | "spacing_mm">> & {
+  properties: Partial<
+    Omit<StitchSettings, "repeat_count" | "spacing_mm" | "underlay">
+  > & {
     same_side_spacing_mm?: number;
+    underlay?: UnderlayPatch[];
   };
   create_tatami?: boolean;
 };

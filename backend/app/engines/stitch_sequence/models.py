@@ -75,7 +75,9 @@ class Source:
     interval_id: int | None = None
 
 
-Role = Literal["SOURCE", "TIE_IN", "TIE_OFF", "JUMP", "TRIM", "COLOR_CHANGE", "STOP", "END"]
+Role = Literal[
+    "UNDERLAY", "SOURCE", "TIE_IN", "TIE_OFF", "JUMP", "TRIM", "COLOR_CHANGE", "STOP", "END"
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +119,8 @@ class SequenceStatistics:
     stitched_bounds: BoundingBox
     movement_bounds: BoundingBox
     warning_count: int
+    underlay_stitches: int
+    underlay_length_mm: float
 
 
 @dataclass(frozen=True, slots=True)

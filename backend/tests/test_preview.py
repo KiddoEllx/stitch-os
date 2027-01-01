@@ -8,6 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import ROOT, Settings
+from app.domain.design import EmbroideryObject
+from app.domain.parameters import Underlay, UnderlayLayer
 from app.domain.project import EmbroideryProject
 from app.domain.serialization import serialize_project
 from app.engines.stitch_sequence import SequenceOptions, replay, sequence
@@ -19,6 +21,13 @@ from tests.tatami_fill import box, holed
 FIXTURE = ROOT.parent / "frontend/src/viewer/test/plans.json"
 
 
+def padded() -> EmbroideryObject:
+    obj = satin()
+    layer = UnderlayLayer(kind="CENTER_RUN", stitch_length_mm=2.5, inset_mm=0.5)
+    settings = obj.parameters.model_copy(update={"underlay": Underlay(layers=(layer,))})
+    return obj.model_copy(update={"parameters": settings})
+
+
 def fixtures() -> dict:
     cases = {
         "solid": ((fill(),), SequenceOptions()),
@@ -27,6 +36,7 @@ def fixtures() -> dict:
             (run(triple=True), satin(), fill(box(h=1))),
             SequenceOptions(tie_in=True, tie_off=True, stop_after=("run",)),
         ),
+        "underlay": ((run(), padded()), SequenceOptions(tie_in=True, tie_off=True)),
     }
     out = {}
     for key, (objects, opts) in cases.items():
@@ -47,14 +57,18 @@ def fixtures() -> dict:
             stats.final_position.y,
             stats.final_thread_id,
             stats.thread_attached,
-            stats.original_stitches + stats.tie_stitches,
-            stats.original_stitches + stats.tie_stitches + stats.jumps,
+            stats.underlay_stitches + stats.original_stitches + stats.tie_stitches,
+            stats.underlay_stitches
+            + stats.original_stitches
+            + stats.tie_stitches
+            + stats.jumps,
         ]
         out[key] = dict(
             view=view.model_dump(mode="json", exclude_none=True),
             checkpoints=checkpoints,
             ties=stats.tie_stitches,
-            sewn=stats.original_length_mm + stats.tie_length_mm,
+            underlay=stats.underlay_stitches,
+            sewn=stats.original_length_mm + stats.underlay_length_mm + stats.tie_length_mm,
             travel=stats.travel_mm,
         )
     return out

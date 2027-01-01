@@ -49,3 +49,7 @@
   background: var(--color-selected);
   border-radius: var(--radius-control);
 }
+.underlay-layer {
+  display: grid;
+  gap: 10px;
+}

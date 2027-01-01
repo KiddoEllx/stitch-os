@@ -1226,6 +1226,7 @@ function Inspector({
     ["Color changes", r.changes],
     ["Stops", r.stops.length],
     ...(r.ties === undefined ? [] : [["Tie stitches", r.ties]]),
+    ...(r.underlay === undefined ? [] : [["Underlay stitches", r.underlay]]),
     ["Sewn", mm(r.sewn) + " mm"],
     ["Travel", mm(r.travel) + " mm"],
   ];

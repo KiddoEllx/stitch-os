@@ -17,7 +17,7 @@ All lengths use finite binary64 millimeters, with +X right and +Y up. **Schema 1
 
 The diagonal movement on parallel rails separated by width w with advance d is sqrt(w² + d²). Neither d nor the centerline same-side pitch 2d equals the actual movement length. On turns the corresponding distances on the inner and outer rails generally differ.
 
-The schema fields remain the only source of spacing_mm, maximum_stitch_length_mm, pull_compensation_mm, split and underlay. SplitSettings.maximum_piece_length_mm must be positive and at most the movement maximum. Omit split to disable splitting. Underlay remains editable and produces no movements here. Options are transient. Store them alongside external generation requests for reproducibility. No project or plan schema migration is required.
+The schema fields remain the only source of spacing_mm, maximum_stitch_length_mm, pull_compensation_mm, split and underlay. SplitSettings.maximum_piece_length_mm must be positive and at most the movement maximum. Omit split to disable splitting. [Underlay](#underlay) becomes a separate pass before the top stitches. Options are transient. Store them alongside external generation requests for reproducibility. No project or plan schema migration is required.
 
 | SatinOptions field | Default | Meaning |
 | --- | --- | --- |
@@ -70,6 +70,31 @@ Signed compensation is **per side**. At a valid rung with unit direction u, move
 
 Split only after compensation and retraction. With no split settings any diagonal above the hard maximum fails. Otherwise for movement length L and piece limit M use N = ceil(L / M) pieces. UNIFORM places interior hits at j/N. STAGGERED shifts each interior fraction to (j+δ)/N, with δ limited to the lesser of 0.2 and half the available relative piece slack. Alternating traversal reverses the physical shift. With zero slack it becomes uniform. Keep the exact original endpoint and validate every represented piece against the limit. Zero-length or unrepresentable movements fail atomically.
 
+## Underlay
+
+`object.stitch.underlay` lists the layers in sewing order. CENTER_RUN, EDGE_RUN and ZIGZAG are generated. TATAMI on Satin fails with UNSUPPORTED_UNDERLAY. NONE generates nothing and leaves every other output unchanged. The result returns `underlay_start` and `underlay`, separate from `initial_position` and `commands`. Statistics describe the top stitches only.
+
+| Layer | Path |
+| --- | --- |
+| CENTER_RUN | Along the center and back through the same holes |
+| EDGE_RUN | Out along the far rail, across, and back along the near rail |
+| ZIGZAG | Out and back between both insets. `spacing_mm` is the advance per crossing. The second pass takes the opposite sides |
+
+- Every layer covers the column twice, so it starts and ends beside the first top penetration. On a closed column it goes around twice. The last stitch of the last layer lands exactly on that penetration.
+- Paths follow the same guided sections as the top stitches, on the **uncompensated** column. Every other penetration stays at least the inset from both rails, measured perpendicular to the rail. Open columns are inset at both ends too. A straight stitch on a curve may cut at most 0.05 mm, or half the inset if smaller, into the inset, so stitches get shorter on tight curves.
+- With positive pull compensation the first top penetration lies outside the uncompensated column. Only the arriving stitch leaves the column, by at most the compensation.
+- No stitch exceeds the layer's `stitch_length_mm`, the split piece or the maximum stitch length, whichever is smallest. Zigzag crossings are split to fit. Underlay counts against `maximum_generated_stitches`.
+- `inset_mm` is optional per layer. Without it the engine uses 0.5 mm. That default is part of every saved plan and must never change. A different starting value belongs in the Properties panel.
+- Edge run and Zigzag need more than 0.1 mm between the two insets. Center run needs the inset on both sides. If a layer does not fit everywhere, the whole layer is skipped with an UNDERLAY_SKIPPED warning and the other layers still sew. A 1 mm column with the 0.5 mm inset keeps Center run and skips the other two.
+
+The starting values of 2.5 mm length, 2 mm zigzag spacing and 0.5 mm inset are guesses. **Nothing here has been tested on fabric.** For a later sew-out, run this from backend:
+
+```powershell
+.\.venv\Scripts\python.exe -m benchmarks.underlay_sewout
+```
+
+It writes a DST, a thread sheet and an editable project into a new `.tools\underlay-sewout-*` folder. Five 6 × 20 mm columns stand 6 mm apart. From left to right, and in sewing order: **None, Center run, Edge run, Zigzag, Edge run + Zigzag**. `--length`, `--spacing` and `--inset` change the values.
+
 ## Measurements and diagnostics
 
 Statistics distinguish traversal_count, stitch_count and additional_split_count. The box includes the initial needle and all underlying endpoints. Collinear split pieces remain within those bounds. Length statistics use every emitted movement. Width extrema refer to the original mapped sections, with the mean approximated by centerline-weighted Simpson integration per cell. Rail lengths and midpoint length are measured on the original linearization.
@@ -83,13 +108,15 @@ Diagnostics carry severity, code, a message, source object when available, and a
 | Information | RIGHT_RAIL_REVERSED records an alignment decision |
 | Warning | INNER_RAIL_CONGESTION, OUTER_RAIL_SPACING_EXCEEDED and DENSITY_CONFLICT identify spacing tradeoffs. Review guides, pitch ratios and retraction |
 | Warning | NARROW_COLUMN and SHORT_STITCH flag geometric width and actual movements separately |
+| Warning | UNDERLAY_SKIPPED names an underlay layer that does not fit the column |
+| Error | UNSUPPORTED_UNDERLAY requires a different underlay for Satin |
 | Error | INVALID_PARAMETERS, INVALID_SATIN_GEOMETRY, RAIL_SELF_INTERSECTION and RAIL_CROSSING require corrected source data |
 | Error | AMBIGUOUS_RAIL_ALIGNMENT, INVALID_DIRECTION_GUIDE, CROSSING_DIRECTION_GUIDES and NON_MONOTONIC_CORRESPONDENCE require corrected orientation or ordered guides |
 | Error | COLLAPSED_CROSS_SECTION, UNSUPPORTED_CORNER and STITCH_OUTSIDE_COLUMN require adjusted rails, guides or pitch |
 | Error | INVALID_SEAM, ENTRY_EXIT_CONFLICT and INVALID_COMPENSATION require compatible placement or compensation |
 | Error | SPLIT_SATIN_REQUIRED, MAXIMUM_LENGTH_EXCEEDED, GENERATION_LIMIT_EXCEEDED and NUMERICAL_PRECISION_LIMIT require reviewed limits or geometry |
 
-All outputs use absolute positions. The [sequencer](STITCH_SEQUENCE_ENGINE.md) validates source freshness, palette and entry positioning before appending the fragment. A draft StitchPlan can consume the commands. Finalization still requires one trailing END from the plan owner. Satin generation inserts no jumps, trims, tie stitches, color changes, stops, underlay or END.
+All outputs use absolute positions. The [sequencer](STITCH_SEQUENCE_ENGINE.md) validates source freshness, palette and entry positioning before appending the fragment. A draft StitchPlan can consume the commands. Finalization still requires one trailing END from the plan owner. Satin generation inserts no jumps, trims, tie stitches, color changes, stops or END. Underlay is returned apart from the top commands.
 
 ## Executable examples
 
@@ -161,6 +188,10 @@ All cases use 0.4 mm SAME_SIDE. The straight cases have 4 mm width. The translat
 | 256 vertices per rail, radii 20 and 25 mm | 708 | 708 | 404.202 | 321.335–505.147 | 1.26 |
 | Width 8 mm over 200 mm, 3 mm pieces | 1000 | 3000 | 202.994 | 152.275–218.230 | 3.49 |
 | Straight 200 mm, +0.2 mm per side | 1000 | 1000 | 619.857 | 461.877–855.372 | 2.27 |
+
+### Cost of underlay
+
+The table above predates underlay. On 2026-12-31 the previous and the new code ran alternately in one session, with underlay off. Median ms, previous / new: straight 1000 45.8 / 39.0, guided cubic 69.0 / 66.0, variable width 45.2 / 48.0, 256-vertex ring 79.2 / 86.8, split 70.7 / 66.9, compensated 134.5 / 134.6. The differences go both ways and are within the noise of a busy host. With underlay on, the same ring took 84 ms with None, 94 ms with Center run and 194 ms with Edge run + Zigzag (best of three).
 
 ## Limits and verification
 
