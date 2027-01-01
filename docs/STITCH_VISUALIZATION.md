@@ -287,6 +287,7 @@ The session keeps up to 51 states. A 32 MiB budget covers serialized sources and
 ## Editable projects and recovery
 
 - **Open Project** (Ctrl+O) accepts `.stitchos` and legacy schema 1 `.json`. The latter supports inspection and DST export with its stored current finalized plan. The schema 1 Python import and export functions remain available. There is no automatic conversion.
+- If a file's stitches differ from what this version makes, it opens with regenerated stitches and a warning that gives both counts. Check them before exporting. The file on disk stays unchanged until you save. Damaged files are still refused.
 - **Save** (Ctrl+S) uses the current project path. The first save of an example, new design or recovered copy asks for a `.stitchos` filename. **Save As** (Ctrl+Shift+S) switches the destination on success. If the original changes or disappears, choose another filename or cancel. Finish or cancel local tool edits before saving.
 - **New**, opening a file or example, leaving the viewer and closing the window prompt for unsaved work. **Save** must succeed to continue. **Discard** abandons the changes when leaving or after a replacement passes validation. **Cancel** keeps the current session. Local drafts must be finished to include them. DST export has a separate destination and never clears **Unsaved**.
 - Committed dirty changes, including untitled designs, schedule a recovery copy after 1.2 seconds of inactivity or at most 6 seconds of continuing edits, plus queue and write time. An interruption before the write finishes can lose recent changes. Files use the project format under `%LOCALAPPDATA%\app.stitchos.desktop\Recovery\<document UUID>.draft`. Each session has its own identity even when two designs share the same design ID.
@@ -329,7 +330,7 @@ Versions 2–9 are binary containers for embedded references. Numbers are little
 | H through H+N−1 | Original encoded bytes, exactly once |
 | H+N through EOF | Ordinary version 1 workspace JSON |
 
-Open checks the combined size, framing, checksum, finite placement and ranges. It decodes the original offline, checks content format and oriented dimensions, and rebuilds a bounded preview. The workspace codec checks fields, references, version and limits, regenerates the visible design and compares the complete plan. Unknown versions and missing settings fail closed. Both recovery and project writes use a flushed temporary file in the destination directory followed by atomic rename. Keep independent backups for disk or machine failure.
+Open checks the combined size, framing, checksum, finite placement and ranges. It decodes the original offline, checks content format and oriented dimensions, and rebuilds a bounded preview. The workspace codec checks fields, references, version and limits, regenerates the visible design and compares the complete plan. If only the stitches differ, the design opens with the regenerated ones and a warning. Unknown versions and missing settings fail closed. Both recovery and project writes use a flushed temporary file in the destination directory followed by atomic rename. Keep independent backups for disk or machine failure.
 
 ## Data and limits
 

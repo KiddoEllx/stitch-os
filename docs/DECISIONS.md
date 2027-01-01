@@ -154,7 +154,7 @@ Store traversal through authored path order, rail order and existing closed-path
 
 ## 035 · Editable project boundary and recovery
 
-Keep the schema 1 project codec intact. Its files do not specify how to regenerate. Use a separate `.stitchos` envelope for `workspace-v1` source, the profile's complete generator and sequencing options and a checked plan. Reject missing fields, unsupported profiles and options, and any disagreement with deterministic regeneration. This adds work on save and open, but catches stale instructions even at the same revision. Blank and hidden sources have a null plan.
+Keep the schema 1 project codec intact. Its files do not specify how to regenerate. Use a separate `.stitchos` envelope for `workspace-v1` source, the profile's complete generator and sequencing options and a checked plan. Reject missing fields, unsupported profiles and options, and any disagreement with deterministic regeneration (opening now warns instead, see decision 050). This adds work on save and open, but catches stale instructions even at the same revision. Blank and hidden sources have a null plan.
 
 Rust owns user-selected destinations, the exact bytes last read or written, and UUID-based local recovery files. Compare the destination after flushing a sibling temporary file. Hold the existing file's lock through replacement and publish the new binding only after success. An exclusive sibling lock prevents another running desktop from claiming a live draft. Windows removes the lock on process termination. React keeps a saved source independent of timeline eviction. Queue immutable committed snapshots per session and drain outstanding writes before deleting a draft. Recovery grants no original destination. The dashboard offers each retained copy at launch.
 
@@ -248,6 +248,16 @@ On curved columns with uneven rails, Edge run lanes contained points about 0.001
 
 When a lane would sew a stitch shorter than 0.15 mm, merge its close points and generate it again. Try both directions, because a corner can fit from only one. Skip the layer with a warning if neither works. The limit sits just above the longest step that can round to a single 0.1 mm DST position on both axes.
 
-Lanes without such stitches take the previous path and keep their plans, so their files open with identical bytes. Files that contain them no longer match regeneration and are refused under decision 035. Almost all of these could not be exported before either. To recover such a file, open it in the previous build, set underlay to None, save, and set it again in the new build. Merging every lane unconditionally was rejected because it would also refuse files that worked.
+Lanes without such stitches take the previous path and keep their plans, so their files open with identical bytes. Files that contain them no longer match regeneration and were refused under decision 035 when this was written. They now open with a warning, see decision 050. Almost all of these could not be exported before either. Merging every lane unconditionally was rejected because it would also refuse files that worked.
 
 An edited closed Running outline keeps its sewing start. A start on an anchor moves with it. If that anchor is deleted, the start moves to the nearest remaining one. Before, the old coordinate was kept and the edit was refused.
+
+## 050 · Open files whose stitches changed
+
+Decision 035 refused a file when its saved plan differed from regeneration. Every engine correction could then lock people out of designs that were intact, as decision 049 did. The user chose to open such files with a warning.
+
+The design in the file is authoritative. When the file is otherwise valid and only the stitches differ, open it with the regenerated plan. The viewer states both stitch counts until the message is dismissed or the project is saved. The file on disk changes only on an explicit save, and the document is not marked Unsaved because its design is unchanged.
+
+Everything else still fails closed: invalid JSON, missing or unknown fields, unsupported profiles and options, a stale revision, unknown threads, a plan that is not finalized, and a plan present or absent against the visibility of the source. Saving keeps the strict comparison, so a snapshot with altered stitches cannot be written.
+
+The comparison cannot tell an engine change from edited or damaged coordinates inside a well-formed plan. Both are replaced by stitches generated from the design. A design that the current engine cannot generate at all is still refused with the engine's reason.

@@ -63,14 +63,26 @@ def _validate(source: EditSource, plan: StitchPlan | None) -> None:
         raise ValueError("Absent plan does not match the visible source.")
 
 
-def _check(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSource:
+def _check(source: EditSource, plan: StitchPlan) -> None:
     _validate(source, plan)
     regenerated = regenerate(source)
-    assert regenerated is not None
-    expected = regenerated.plan if isinstance(regenerated, PlanSnapshot) else None
-    if expected != plan:
+    if not isinstance(regenerated, PlanSnapshot) or regenerated.plan != plan:
         raise ValueError("Saved plan does not match the regenerated workspace.")
-    return regenerated
+
+
+def _reopen(source: EditSource, plan: StitchPlan | None) -> PlanSnapshot | EditSource:
+    """The source is authoritative. Replace a valid plan from another engine version."""
+    _validate(source, plan)
+    view = regenerate(source)
+    assert view is not None
+    if plan is None:
+        return view
+    if not isinstance(view, PlanSnapshot):
+        # Visibility belongs to the source, so no engine change explains this plan.
+        raise ValueError("Saved plan does not match the hidden source.")
+    if view.plan == plan:
+        return view
+    return view.model_copy(update={"saved_stitches": plan.statistics.stitches})
 
 
 def _parts(snapshot: bytes) -> tuple[EditSource, StitchPlan | None]:
@@ -146,4 +158,4 @@ def open_workspace(data: bytes) -> PlanSnapshot | EditSource:
         plan and not _same(plan.model_dump(mode="json"), raw)
     ):
         raise ValueError("Incomplete workspace source or plan.")
-    return _check(source, plan)
+    return _reopen(source, plan)

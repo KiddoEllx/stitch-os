@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from math import hypot, isfinite
 from typing import Literal
 
-from app.domain.common import Identifier, Revision, Text, Value
+from app.domain.common import Count, Identifier, Revision, Text, Value
 from app.domain.design import EmbroideryDesign, EmbroideryHoop
 from app.domain.geometry import BoundingBox, ManualStitchPath, Path, Point2D
 from app.domain.plan import ColorChange, Jump, Stitch, StitchPlan, Trim
@@ -48,6 +48,8 @@ class PlanSnapshot(Value):
     outlines: tuple[Outline, ...] = ()
     edit_source: EditSource | None = None
     review_layers: list[dict] | None = None
+    # Set only on opening a file whose saved stitches differ from the regenerated plan.
+    saved_stitches: Count | None = None
 
 
 def states(plan: StitchPlan) -> Iterator[tuple[Point2D, str, bool, int, int]]:

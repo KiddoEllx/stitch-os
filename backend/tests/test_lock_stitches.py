@@ -142,9 +142,6 @@ def test_mixed_profiles_and_options_are_rejected() -> None:
         two | {"options": one["options"]},
         one | {"source": one["source"] | {"profile": V2}},
         two | {"source": two["source"] | {"profile": V1}},
-        two | {"stitch_plan": one["stitch_plan"]},
-        # Consistent profile and options, but the plan was sewn without ties.
-        one | {"source": one["source"] | {"profile": V2}, "options": two["options"]},
     ]
     for name in ("workspace-v3", "", None, 2, [], {}):
         cases.append(two | {"source": two["source"] | {"profile": name}})
@@ -162,7 +159,11 @@ def test_mixed_profiles_and_options_are_rejected() -> None:
     for doc in cases:
         with pytest.raises(ValueError):
             open_workspace(json.dumps(doc).encode())
-    # A snapshot cannot be relabeled on save either.
+    # Profile and options agree, but the plan was sewn without ties. The profile wins.
+    unsewn = one | {"source": one["source"] | {"profile": V2}, "options": two["options"]}
+    reopened = open_workspace(json.dumps(unsewn).encode())
+    assert reopened.saved_stitches == 8 and reopened.plan.statistics.stitches == 12
+    # A snapshot cannot be relabeled on save.
     relabeled = v1.model_copy(
         update={"edit_source": v1.edit_source.model_copy(update={"profile": V2})}
     )

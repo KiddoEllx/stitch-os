@@ -88,6 +88,8 @@ const profiles = ["workspace-v1", "workspace-v2"] as const;
 export type Profile = (typeof profiles)[number];
 
 export interface Preview {
+  // Stitch count in an opened file whose plan had to be regenerated.
+  saved_stitches?: number;
   review_layers?: Layer[];
   edit_source?: {
     profile: Profile;
@@ -307,6 +309,7 @@ export function indexPlan(input: Preview) {
     design: indexOutlines(input.outlines ?? [], ids),
     source: input.edit_source,
     reviewLayers: input.review_layers,
+    savedStitches: input.saved_stitches,
     sewn,
     travel,
     trims,
@@ -377,6 +380,7 @@ export function emptyReplay(source: {
     ),
     source,
     reviewLayers: undefined,
+    savedStitches: undefined,
     bounds,
     design: { bounds, paths: [] },
     n: 0,

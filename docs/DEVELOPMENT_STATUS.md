@@ -8,6 +8,8 @@
 
 ## Scope implemented
 
+- Files whose saved stitches differ from the current engine now open with regenerated stitches and a warning instead of being refused. Damaged files are still refused. See [verification](#opening-files-with-changed-stitches) and decision 050.
+
 - A correction after Satin underlay stops Edge run from sewing stitches too short for DST, and lets the anchor holding a closed Running seam be moved. See [verification](#short-underlay-stitch-and-seam-correction) and decision 049.
 
 - After Step 3.9, [Satin underlay](SATIN_STITCH_ENGINE.md#underlay) was brought forward from Phase 06. Center run, Edge run and Zigzag sew before the top stitches of the same object, and [Properties](STITCH_VISUALIZATION.md#satin-underlay) offers five choices with editable length, spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 048 covers the separate pass, its role in the plan and the optional `inset_mm` field. No dependency, profile, encoder or database changes. Tatami underlay is a separate step. **Nothing has been tested on fabric.** The dashboard label still names Step 3.9.
@@ -95,14 +97,23 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
+## Opening files with changed stitches
+
+Run on 2027-01-01 on Linux, not on Windows.
+
+- The 243 files saved by the code before the Edge run correction were opened again. The 219 unchanged ones show no warning and save to identical bytes. The 24 that were refused now open with a warning, export to DST, and reopen without a warning after saving.
+- New tests cover the warning, saving and export after it, and refusal of damaged plans. The Python and Rust limits and file format are unchanged.
+- The real interface was opened in Chromium with a simulated desktop bridge and a response from the real backend. The warning fits at 1280 × 800 and 850 × 640, and opening wrote nothing.
+- **Not checked:** the Windows desktop app itself, and recovery copies with changed stitches beyond the shared code path.
+
 ## Short underlay stitch and seam correction
 
 Run on 2027-01-01 on Linux with Python 3.13, not on Windows.
 
 - Random curved and bent columns with Edge run or Center run, old and new code on the same input: 148 of 886 could not be exported before and none afterwards. Three layers that sewed before are now skipped with a warning.
-- 243 files were saved by the previous code and opened by the new code: 240 random Satin columns covering None and each underlay choice except Custom layers, and the three built-in examples. All 219 that could be exported before reopened and saved to identical bytes. The other 24 could not be exported and are now refused when opened.
+- 243 files were saved by the previous code and opened by the new code: 240 random Satin columns covering None and each underlay choice except Custom layers, and the three built-in examples. All 219 that could be exported before reopened and saved to identical bytes. The other 24 could not be exported and were refused when opened.
 - All 595 Python tests and Ruff passed. Twelve of the new test cases fail on the previous code.
-- **Limitations:** a file holding an Edge run or Center run stitch under 0.15 mm is refused even if it happened to export. Decision 049 gives a way to recover it. Not checked: Windows desktop scripts, frontend and Rust suites locally, and fabric.
+- **Limitations:** files holding an Edge run or Center run stitch under 0.15 mm were refused by this correction. They now open with a [warning](#opening-files-with-changed-stitches). Not checked: Windows desktop scripts, frontend and Rust suites locally, and fabric.
 
 ## Satin underlay verification
 
