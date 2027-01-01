@@ -42,6 +42,7 @@ Windows 10 or 11 x64, and:
 
 | Tool | Version |
 | --- | --- |
+| Git | Git for Windows |
 | Node.js | 22.12 or later on the 22 line |
 | Python | 3.11 x64 with pip and venv |
 | Rust | stable MSVC toolchain with rustfmt and clippy |
@@ -51,6 +52,7 @@ Windows 10 or 11 x64, and:
 Install only what is missing. See also [Tauri's Windows prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```powershell
+winget install --exact --id Git.Git
 winget install --exact --id OpenJS.NodeJS.LTS
 winget install --exact --id Python.Python.3.11
 winget install --exact --id Microsoft.EdgeWebView2Runtime

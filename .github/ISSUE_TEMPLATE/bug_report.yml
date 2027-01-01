@@ -60,5 +60,5 @@ body:
     id: logs
     attributes:
       label: Terminal output
-      description: Remove personal paths and names.
+      description: Share only the relevant lines. Remove personal paths, names and credentials. If you started the Python backend directly, leave out its first line, which contains `port` and `token`.
       render: text
