@@ -76,7 +76,7 @@ def test_star_counts() -> None:
 
 def test_saved_before_profiles_is_unchanged() -> None:
     # Written by the application before workspace-v2 existed.
-    data = (Path(__file__).parent / "workspace_v1.stitchos").read_bytes()
+    data = (Path(__file__).parent / "fixtures/workspace_v1.stitchos").read_bytes()
     view = open_workspace(data)
     assert view.edit_source.profile == V1 and view.plan.statistics.stitches == 8
     assert save(view) == data

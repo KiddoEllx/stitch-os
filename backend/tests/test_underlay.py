@@ -208,7 +208,7 @@ def test_default_is_none_and_old_layers_keep_their_shape() -> None:
 
 def test_satin_file_saved_before_insets_is_unchanged() -> None:
     # Written by the application before underlay generation existed.
-    data = (Path(__file__).parent / "satin_before_underlay.stitchos").read_bytes()
+    data = (Path(__file__).parent / "fixtures/satin_before_underlay.stitchos").read_bytes()
     view = open_workspace(data)
     assert b'"underlay":{"layers":[{"kind":"NONE","stitch_length_mm":null' in data
     assert save(view) == data
@@ -220,7 +220,7 @@ def test_satin_file_saved_before_insets_is_unchanged() -> None:
 
 def test_exportable_edge_run_file_is_unchanged() -> None:
     # Written before tiny Edge run stitches were merged. Its lanes never had any.
-    data = (Path(__file__).parent / "satin_edge_run.stitchos").read_bytes()
+    data = (Path(__file__).parent / "fixtures/satin_edge_run.stitchos").read_bytes()
     view = open_workspace(data)
     assert "UNDERLAY" in roles(view)
     assert save(view) == data
