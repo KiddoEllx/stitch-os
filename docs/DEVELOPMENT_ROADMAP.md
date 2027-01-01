@@ -1,6 +1,6 @@
 # Development roadmap
 
-The roadmap describes intended work. Completion and verification are recorded in [development status](DEVELOPMENT_STATUS.md).
+The roadmap describes intended work. Completion and verification are recorded in [development status](DEVELOPMENT_STATUS.md) and the [verification log](history/VERIFICATION_LOG.md).
 
 ## Phase 01 — Functional Core
 

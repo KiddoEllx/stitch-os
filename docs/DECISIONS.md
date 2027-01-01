@@ -261,3 +261,15 @@ The design in the file is authoritative. When the file is otherwise valid and on
 Everything else still fails closed: invalid JSON, missing or unknown fields, unsupported profiles and options, a stale revision, unknown threads, a plan that is not finalized, and a plan present or absent against the visibility of the source. Saving keeps the strict comparison, so a snapshot with altered stitches cannot be written.
 
 The comparison cannot tell an engine change from edited or damaged coordinates inside a well-formed plan. Both are replaced by stitches generated from the design. A design that the current engine cannot generate at all is still refused with the engine's reason.
+
+## 051 · Repository layout and license
+
+Keep the `backend`, `frontend`, `scripts`, `tests` and `docs` layout. The Rust host finds Python relative to its own crate, and the desktop scripts call each other by fixed paths and need an interactive Windows session to verify. Moving them would add risk without a benefit.
+
+Keep [development status](DEVELOPMENT_STATUS.md) short, because it is read before every change. Finished verification records go to the [log](history/VERIFICATION_LOG.md). Rules that outlive a step go to [INVARIANTS.md](INVARIANTS.md), which replaces `STATE.md`.
+
+Check out text with LF through `.gitattributes`, because Prettier failed on files that Git had converted to CRLF. Exclude `.stitchos` and `.dst` from conversion, because tests compare their bytes.
+
+License the source under MIT, as the owner chose. Anyone may reuse or sell it, and published copies keep that permission. Dependencies keep their own terms, so decision 004 still applies before distributing binaries.
+
+There is no `.env.example`, because nothing loads `.env` files. The README lists the two optional variables.

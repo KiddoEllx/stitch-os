@@ -1,0 +1,24 @@
+# Invariants
+
+Rules that existing files and users depend on. Read them before changing generation, project files or image processing. The linked decisions explain each one.
+
+## Saved projects
+
+- Profile `workspace-v1` has no ties and `workspace-v2` has tie-in and tie-off. Never change the options of either. Opening a file compares them exactly and refuses a difference. New blank designs use v2. Examples and existing files stay on v1. Older builds cannot open v2 files. See [decision 046](DECISIONS.md#046--lock-stitches-as-a-second-workspace-profile).
+- The design in a file is authoritative. If only its stitches differ from regeneration, it opens with the regenerated stitches and a warning. Damaged files are refused. See [decision 050](DECISIONS.md#050--open-files-whose-stitches-changed).
+- The Satin underlay pass and its engine default inset of 0.5 mm are part of saved plans. Changing either makes files with underlay open with that warning. `inset_mm` is left out of JSON when unset. Change starting values only in [underlay.ts](../frontend/src/viewer/underlay.ts). See [decision 048](DECISIONS.md#048--satin-underlay-as-its-own-pass).
+- Underlay lanes merge points only when a stitch would be shorter than 0.15 mm. Changing that limit, or merging every lane, changes the stitches of affected files. See [decision 049](DECISIONS.md#049--merge-underlay-lane-points-that-are-too-close-to-sew).
+- [File versions](STITCH_VISUALIZATION.md#file-format) keep schema 1 read-only. Projects through v7 load with all colors visible. Embedded v8 adds a count and 1–32 hidden RGB triples. Reset separation for v7 readers. Embedded v9 adds the minimum color width and is written only when it is on. Reset it for v8 readers. Files without it must keep their exact bytes.
+
+## Reference images
+
+- PNG and JPEG inputs are limited to 8 MiB, 8,192 px per side and 8,388,608 pixels. The preview edge is at most 1,536 px. A project is at most 16 MiB.
+- Start from the immutable EXIF-oriented full-resolution crop. Apply noise reduction, brightness, contrast, saturation, gamma, sharpness, removal, quantization, minimum color width, separation and display transforms in that order. Background picks precede masking.
+- Each nontransparent pixel belongs to one exact RGB layer. Solo is temporary. Apply keeps the eye settings.
+- Session only is the default. Applying an embedded change records one transaction for Undo, Redo, dirty tracking and recovery. Cancel, Escape, errors and stale previews leave committed state intact.
+- Reference edits preserve source bytes, stitches, DST and thread sheets without regeneration.
+
+## User data
+
+- Never delete or overwrite a user's recovery drafts, projects or database. Desktop tests use isolated profiles.
+- Keep `.tools/` on the development machine. It holds the evidence cited in the [verification log](history/VERIFICATION_LOG.md).
