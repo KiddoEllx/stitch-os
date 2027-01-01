@@ -88,6 +88,7 @@ The grid keeps exact endpoints and excludes interior samples within eight longit
 - All underlay of all regions sews before the first top row. The rows keep their order, because they already alternate between regions. Within a region the layers sew in object order.
 - `stitch_length_mm` may not exceed `maximum_stitch_length_mm`, which is 4 mm in the app. Longer values fail with INVALID_STITCH_LENGTH. Underlay counts against `maximum_generated_stitches`. Stitches keep the 0.15 mm minimum of [decision 049](DECISIONS.md#049--merge-underlay-lane-points-that-are-too-close-to-sew).
 - A region without top rows gets no underlay. A layer that does not fit a region is skipped there with UNDERLAY_SKIPPED, and the other layers still sew. The same happens if its geometry cannot be computed. UNDERLAY_PARTIAL says that a layer sews but leaves out a narrow part, for example a neck narrower than twice the inset.
+- UNDERLAY_PARTIAL also reports a part that Fill rows miss, for example a 2 mm arm that lies between two rows 3 mm apart. It appears when more than 1 mm² of the area inside the inset is farther than `spacing_mm` from everything sewn there, measured within the area and not across a gap. Every layer counts, so Edge run + Fill normally has no such part. `constraint_mm` is the row spacing. The check never changes a stitch. See [decision 053](DECISIONS.md#053--report-fill-parts-that-no-underlay-row-reaches).
 - With negative pull compensation beyond the inset, underlay can reach outside the smaller top fill.
 - `inset_mm` is optional per layer. Without it the engine uses 0.5 mm. That default is part of every saved plan and must never change. A different starting value belongs in the Properties panel.
 
@@ -233,6 +234,17 @@ The table above predates underlay. On 2027-01-01 the previous and the new code r
 | 45°, half stagger | 72.6 | 110.8 |
 | Cubic arcs | 16.4 | 22.2 |
 | +0.2 offset | 33.2 | 52.5 |
+
+The check for missed parts came later and runs only with Fill. Edge run + Fill without / with it, in ms, best of three over two alternating rounds on one Linux host:
+
+| Geometry | Without | With |
+| --- | ---: | ---: |
+| 100 holes | 157.9 | 224.7 |
+| 900 holes | 1,862.9 | 2,537.3 |
+| 100 islands | 302.0 | 398.7 |
+| 45°, half stagger | 69.2 | 92.5 |
+| Cubic arcs | 19.2 | 20.9 |
+| +0.2 offset | 46.5 | 52.8 |
 
 ## Limits and verification
 

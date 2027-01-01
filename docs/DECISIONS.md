@@ -293,3 +293,11 @@ Center the sparse rows in each area at the exact spacing. Aligning them to the s
 Skip a layer per region rather than for the whole object, because one small region should not remove underlay from a large one. Warn when a part is left out.
 
 The starting values of 3 mm length, 3 mm spacing and 0.5 mm inset are guesses made without a machine. None stays the default. No profile, option, schema field, encoder or dependency changes, and no quality claim is made.
+
+## 053 · Report Fill parts that no underlay row reaches
+
+Fill underlay centers one sparse grid on each area, so an arm narrower than the row spacing can lie between two rows. It then got no underlay and no warning. Warn instead of adding or moving rows, because saved files depend on those stitches. Diagnostics are recomputed on opening and never saved, so files, plans and DST keep their exact bytes.
+
+Measure from everything sewn in the region rather than from the Fill rows alone, because Edge run supports such an arm. Measure inside the area, because a row in a neighboring arm does not support this one. Growing the sewn paths in steps of at most two insets never crosses a gap. At most eight steps are used, so with an inset below one sixteenth of the row spacing a very narrow gap can still be crossed.
+
+One row spacing and 1 mm² are geometric limits, not fabric results. Reuse UNDERLAY_PARTIAL, which the Properties panel already shows.

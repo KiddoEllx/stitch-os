@@ -197,6 +197,14 @@ def test_skipped_and_partial_layers_reach_the_viewer() -> None:
     assert "UNDERLAY" in roles(view)
     partial = [d for d in view.diagnostics if d["code"] == "UNDERLAY_PARTIAL"]
     assert len(partial) == 1 and partial[0]["source_object_id"] == "fill"
+    # A 2 mm arm between two rows. The warning is recomputed on opening, never saved.
+    arm = ring((0, 0), (20, 0), (20, 10), (3.6, 10), (3.6, 30), (1.6, 30), (1.6, 10), (0, 10))
+    area = box().model_copy(update={"exterior": arm})
+    view = put(build_example(design(fill(area))), FILL)
+    partial = [d for d in view.diagnostics if d["code"] == "UNDERLAY_PARTIAL"]
+    assert len(partial) == 1 and "without rows" in partial[0]["message"]
+    assert b"without rows" not in save(view) and open_workspace(save(view)) == view
+    assert encode(view).data
 
 
 def test_regions_are_reached_by_jumps_only() -> None:

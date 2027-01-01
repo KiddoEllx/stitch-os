@@ -10,6 +10,8 @@ Checks for Satin underlay and every earlier step are in the [verification log](h
 
 ## Scope implemented
 
+- A correction after Tatami underlay warns when Fill rows miss a part of the area, such as a narrow arm between two rows. No stitches, files, formats or frontend code change. See [verification](#fill-underlay-coverage-warning) and decision 053.
+
 - After Satin underlay, [Tatami underlay](TATAMI_FILL_ENGINE.md#underlay) was brought forward from Phase 06. Edge run and a sparse Fill at 90° sew before the top rows, and [Properties](STITCH_VISUALIZATION.md#tatami-underlay) offers None, Edge run, Fill and Edge run + Fill with editable length, row spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 052 covers the separate runs. No schema field, dependency, profile, encoder or database changes. See [verification](#tatami-underlay-verification). **Nothing has been tested on fabric.**
 
 - A recovered copy is no longer overwritten by autosave before the first edit, so its original stitches and the warning about them survive another restart. See [verification](#recovery-copies-kept-until-an-edit) and decision 050.
@@ -102,6 +104,18 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 ## Automated tests on GitHub
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+
+## Fill underlay coverage warning
+
+Run on 2027-01-01 on Linux with Python 3.13, not on Windows.
+
+- A 20 × 10 mm body with an arm 2, 2.5 or 3 mm wide got no Fill underlay in the arm and no warning. It now gets UNDERLAY_PARTIAL. Edge run + Fill in either order, or 1 mm rows on the 2 mm arm, gives no warning.
+- **Stitches are unchanged.** 150 random blobs and arms with None and four layer orders gave 750 identical plans and DST files before and after.
+- An independent grid search for the distance inside the area agreed on all 479 random combs and blobs, 14 of them too close to the limit to judge. Of 1,500 ordinary rectangles, thin rectangles, ellipses, blobs and triangles with Fill, two thin rectangles were reported.
+- GEOS 3.13 can return an invalid buffer for several touching paths at once, which caused a false warning. Each path is now buffered separately, and a test covers it.
+- All 680 Python tests and Ruff passed. The new tests fail when the gap rule, the separate buffers or the other layers are left out. Frontend and Rust code is unchanged, and those suites were not rerun.
+- **Limitations:** the check adds 5–55% to generation with Fill underlay, most with many holes or islands. See the [timings](TATAMI_FILL_ENGINE.md#cost-of-underlay). Short arms ending within one row spacing of a row are not reported. Satin is unchanged, including underlay turns under 0.15 mm that can block DST export.
+- **Not checked:** the Windows desktop app, a real machine and fabric.
 
 ## Tatami underlay verification
 
