@@ -179,6 +179,8 @@ def _save(folder: Path, design: EmbroideryDesign) -> tuple[dict, dict[str, int]]
         "trims": view.plan.statistics.trims,
         "dst_bytes": len(result.data),
         "warnings": [d["message"] for d in view.diagnostics],
+        # What the export dialog shows. Generation can succeed while these stay open.
+        "operator_checks": list(result.report.warnings),
         "tested_on_fabric": False,
     }
     return totals, counts
@@ -254,6 +256,10 @@ def main() -> None:
         )
     for warning in (*satin["warnings"], *fills["warnings"]):
         print("Warning:", warning)
+    for design, report in (("Satin columns", satin), ("Fills", fills)):
+        print(f"{design}, check before sewing:")
+        for check in report["operator_checks"]:
+            print(f"- {check}")
     print(f"{satin['stitches']} and {fills['stitches']} stitches. Not tested on fabric.")
     print(folder)
 

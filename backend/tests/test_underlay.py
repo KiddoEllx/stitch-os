@@ -20,6 +20,7 @@ from app.engines.stitch_sequence import SequenceOptions, replay, sequence
 from app.main import create_app
 from app.preview import ProfileEdit, build_example, example, regenerate
 from app.workspace import open_workspace, serialize_workspace
+from benchmarks import underlay_sewout
 from benchmarks.underlay_sewout import CHOICES as SEWOUT
 from benchmarks.underlay_sewout import sample, write
 from tests.satin_stitch import params, straight
@@ -258,6 +259,26 @@ def test_sewout_script_places_every_choice_side_by_side(tmp_path: Path) -> None:
     assert counts[0] == 0 and min(counts[1:]) > 0 and report["warnings"] == []
     data = (tmp_path / "underlay-sewout.dst").read_bytes()
     view = open_workspace((tmp_path / "underlay-sewout.stitchos").read_bytes())
-    check_saved(tmp_path / "underlay-sewout.dst", view, encode(view))
+    result = encode(view)
+    check_saved(tmp_path / "underlay-sewout.dst", view, result)
+    # The operator sees the same checks as in the export dialog.
+    assert report["operator_checks"] == list(result.report.warnings)
+    assert any("Hoop fit unverified" in check for check in report["operator_checks"])
+    saved = json.loads((tmp_path / "columns.json").read_text(encoding="utf8"))
+    assert saved["operator_checks"] == report["operator_checks"]
     assert write(tmp_path, d) == report
     assert (tmp_path / "underlay-sewout.dst").read_bytes() == data
+
+
+def test_sewout_script_prints_the_checks_of_each_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(underlay_sewout, "ROOT", tmp_path / "backend")
+    monkeypatch.setattr("sys.argv", ["underlay_sewout"])
+    underlay_sewout.main()
+    _, satin_part, fill_part = capsys.readouterr().out.split("check before sewing:\n")
+    (folder,) = (tmp_path / ".tools").iterdir()
+    for name, part in (("columns.json", satin_part), ("fills.json", fill_part)):
+        checks = json.loads((folder / name).read_text(encoding="utf8"))["operator_checks"]
+        printed = [line[2:] for line in part.splitlines() if line.startswith("- ")]
+        assert checks and printed == checks

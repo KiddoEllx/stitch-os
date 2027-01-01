@@ -10,6 +10,8 @@ Checks for Satin underlay and every earlier step are in the [verification log](h
 
 ## Scope implemented
 
+- The underlay sew-out script now reports what to check at the machine for each DST, such as hoop fit and trim settings. Before, it wrote an empty warning list and dropped these. See [verification](#sew-out-operator-checks).
+
 - A correction after Tatami underlay warns when Fill rows miss a part of the area, such as a narrow arm between two rows. No stitches, files, formats or frontend code change. See [verification](#fill-underlay-coverage-warning) and decision 053.
 
 - After Satin underlay, [Tatami underlay](TATAMI_FILL_ENGINE.md#underlay) was brought forward from Phase 06. Edge run and a sparse Fill at 90° sew before the top rows, and [Properties](STITCH_VISUALIZATION.md#tatami-underlay) offers None, Edge run, Fill and Edge run + Fill with editable length, row spacing and inset per layer. None stays the default and existing objects are unchanged. Decision 052 covers the separate runs. No schema field, dependency, profile, encoder or database changes. See [verification](#tatami-underlay-verification). **Nothing has been tested on fabric.**
@@ -104,6 +106,15 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 ## Automated tests on GitHub
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+
+## Sew-out operator checks
+
+Run on 2027-01-01 on Linux with Python 3.13, not on Windows.
+
+- `columns.json`, `fills.json` and the console now list the warnings of the DST encoder as `operator_checks`, the same ones the export dialog shows. The default samples have 5 for Satin and 6 for the fills, including up to 4 consecutive jumps that may trigger an unintended cut. `warnings` still covers generation only and stays empty for both.
+- The DST files, thread sheets and projects are byte-identical before and after. No application code changed.
+- All 681 Python tests and Ruff passed. The three script tests fail without the change. Frontend and Rust suites were not rerun.
+- **Still open:** the checks themselves. The samples have no hoop, so their fit is unverified. Nothing was sewn.
 
 ## Fill underlay coverage warning
 

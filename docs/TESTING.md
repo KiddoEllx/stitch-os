@@ -63,7 +63,7 @@ Run these from `backend`. They are optional and not part of CI.
 | `.\.venv\Scripts\python.exe -m benchmarks.stitch_sequence` | Sequencing timings |
 | `.\.venv\Scripts\python.exe -m benchmarks.stitch_viewer` | A 100,000-stitch project for the viewer |
 | `.\.venv\Scripts\python.exe -m benchmarks.dst_export` | [Sample DST files](DST_EXPORT.md#verification-and-reproducible-files) |
-| `.\.venv\Scripts\python.exe -m benchmarks.underlay_sewout` | DST files for an underlay sew-out. The [Satin columns](SATIN_STITCH_ENGINE.md#underlay) are, from left to right, None, Center run, Edge run, Zigzag and Edge run + Zigzag. The [fills](TATAMI_FILL_ENGINE.md#underlay) are None and Edge run in the upper row, Fill and Edge run + Fill in the lower row. Their outlines follow in a second color. |
+| `.\.venv\Scripts\python.exe -m benchmarks.underlay_sewout` | DST files for an underlay sew-out. The [Satin columns](SATIN_STITCH_ENGINE.md#underlay) are, from left to right, None, Center run, Edge run, Zigzag and Edge run + Zigzag. The [fills](TATAMI_FILL_ENGINE.md#underlay) are None and Edge run in the upper row, Fill and Edge run + Fill in the lower row. Their outlines follow in a second color. Read `operator_checks` in `columns.json` and `fills.json`, also printed at the end, before sewing. `warnings` covers generation only. |
 
 Generated files go to the ignored `.tools` directory.
 

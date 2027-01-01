@@ -348,7 +348,11 @@ def test_sewout_script_places_four_outlined_fills(tmp_path: Path) -> None:
     assert sewn[0] == 0 and min(sewn[1:]) > 0 and report["warnings"] == []
     view = open_workspace((tmp_path / "fill-underlay-sewout.stitchos").read_bytes())
     path = tmp_path / "fill-underlay-sewout.dst"
-    check_saved(path, view, encode(view))
+    result = encode(view)
+    check_saved(path, view, result)
+    assert report["operator_checks"] == list(result.report.warnings)
+    # Travel between the fills can look like a trim to the machine.
+    assert any("unintended cut" in check for check in report["operator_checks"])
     assert view.plan.statistics.color_changes == 1
     # A changed setting reaches the files.
     assert write_fills(tmp_path, fill_sample(spacing=2)) != report
