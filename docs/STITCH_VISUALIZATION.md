@@ -239,7 +239,7 @@ Underlay sews first, in the same thread, and leads into the top stitches without
 
 For Tatami, **Underlay** offers None, Edge run, Fill and Edge run + Fill. None is the default and existing objects keep their setting. Fill is a sparse fill at 90° to the top rows. Each layer has its own stitch length and inset, and Fill also has a row spacing. They start at 3 mm, 0.5 mm and 3 mm, with **Not tested on fabric** beside them. Stitch length is limited to 4 mm as for the top rows.
 
-All underlay of the object sews before its top rows. Around holes and between parts it jumps, and trims where the top rows would. Counts, Custom layers, skipped layers and rejected values behave as for Satin. The panel also says when a layer leaves out parts that are too narrow for its inset. See the [exact rules](TATAMI_FILL_ENGINE.md#underlay).
+All underlay of the object sews before its top rows. Around holes and between parts it jumps, and trims where the top rows would. Counts, Custom layers, skipped layers and rejected values behave as for Satin. The panel also says when a layer leaves out parts that are too narrow for its inset, and when the Fill rows miss a part such as a narrow arm. Edge run + Fill or a smaller row spacing usually reaches it. See the [exact rules](TATAMI_FILL_ENGINE.md#underlay).
 
 ### Lock stitches
 

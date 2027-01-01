@@ -34,6 +34,10 @@ _MITRE_LIMIT = 5
 MAX_INTERVALS = 100_000
 # GEOS simplifies a boundary by up to this fraction of the offset.
 _BUFFER_ERROR = 0.01
+# Smaller places out of reach of every row are corners and tips, not worth a warning.
+_BARE_AREA_MM2 = 1.0
+# Bounds the work for insets far below the row spacing.
+_MAX_REACH_STEPS = 8
 
 Clear = Callable[[geo.sh.Geometry], bool]
 Ends = tuple[Point2D, Point2D]
@@ -278,6 +282,41 @@ def _partial(source: geo.sh.Polygon, areas: list[geo.sh.Polygon], inset: float) 
 
 
 @geo.guarded
+def _unreached(
+    areas: list[geo.sh.Polygon], runs: list[UnderlayFragment], spacing: float, inset: float
+) -> bool:
+    """Whether a usable part lies farther than one row spacing from everything sewn."""
+    usable = geo.sh.MultiPolygon(areas)
+    # Sides of a gap are at least two insets apart, so shorter steps never cross one.
+    steps = ceil(min(_MAX_REACH_STEPS, spacing / (2 * inset)))
+    step = spacing / steps
+    paths = [
+        geo.sh.LineString(
+            [geo.xy(run.initial_position), *(geo.xy(c.target) for c in run.commands)]
+        )
+        for run in runs
+    ]
+    # GEOS can return an invalid buffer for several touching paths at once.
+    reached = geo.sh.union_all(geo.sh.buffer(paths, step))
+    for i in range(steps):
+        if i:
+            reached = reached.buffer(step)
+        reached = geo.sh.intersection(reached, usable, grid_size=_PRECISION_MM)
+    rest = geo.sh.difference(usable, reached, grid_size=_PRECISION_MM)
+    return any(g.area > _BARE_AREA_MM2 for g in geo.parts(rest))
+
+
+def _bare(
+    areas: list[geo.sh.Polygon], runs: list[UnderlayFragment], spacing: float, inset: float
+) -> bool:
+    try:
+        return _unreached(areas, runs, spacing, inset)
+    except GeometryError:
+        # Only the hint is lost. The layer itself is valid.
+        return False
+
+
+@geo.guarded
 def generate_underlay(
     prepared: Prepared,
     rows: list[FillRow],
@@ -299,20 +338,22 @@ def generate_underlay(
     runs: list[UnderlayFragment] = []
     start = rows[0].fragments[0].initial_position
 
-    def warn(code: str, message: str, rid: int, inset: float) -> None:
+    def warn(code: str, message: str, rid: int, constraint: float) -> None:
         issues.append(
             FillDiagnostic(
                 code,
                 Severity.WARNING,
                 message,
                 obj,
-                constraint_mm=inset,
+                constraint_mm=constraint,
                 region_id=rid,
             )
         )
 
     for rid in sorted(regions):
         source = prepared.source_shapes[rid]
+        first = len(runs)
+        fills = []
         for layer in p.underlay.layers:
             inset = inset_of(layer)
             name = NAMES[layer.kind]
@@ -330,6 +371,8 @@ def generate_underlay(
                 warn("UNDERLAY_SKIPPED", f"{name} underlay left out. {message}", rid, inset)
                 continue
             runs += added
+            if layer.spacing_mm is not None:
+                fills.append((areas, layer.spacing_mm, inset))
             budget -= sum(len(run.commands) for run in added)
             if partial:
                 warn(
@@ -337,6 +380,16 @@ def generate_underlay(
                     f"{name} underlay leaves out parts narrower than about {2 * inset:g} mm",
                     rid,
                     inset,
+                )
+        # Checked last, because another layer can support what the rows miss.
+        for areas, spacing, inset in fills:
+            if _bare(areas, runs[first:], spacing, inset):
+                warn(
+                    "UNDERLAY_PARTIAL",
+                    "Fill underlay leaves a part of this area without rows. "
+                    "Add Edge run or reduce the row spacing",
+                    rid,
+                    spacing,
                 )
     return _meet(runs, start)
 

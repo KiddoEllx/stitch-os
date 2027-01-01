@@ -187,6 +187,57 @@ def test_small_areas_skip_only_what_does_not_fit() -> None:
     assert len(r.underlay) == 1 and codes(r) == ["UNDERLAY_PARTIAL"]
 
 
+def arm(x: float, width: float, length: float = 20) -> PolygonGeometry:
+    """A 20 × 10 mm body with an arm along the underlay rows, which fall at x = 1, 4, 7…"""
+    return PolygonGeometry(
+        exterior=ring(
+            *((0, 0), (20, 0), (20, 10), (x + width, 10), (x + width, 10 + length)),
+            *((x, 10 + length), (x, 10), (0, 10)),
+        )
+    )
+
+
+def test_an_arm_between_two_rows_is_reported() -> None:
+    for width, x in ((2, 1.6), (3, 1.3)):
+        r = generate(arm(x, width), FILL)
+        assert all(y < 10 for run in r.underlay for _, y in xy(run))
+        assert codes(r) == ["UNDERLAY_PARTIAL"] and r.status == "WARNING"
+        (issue,) = r.diagnostics
+        assert "leaves a part of this area without rows" in issue.message
+        assert (issue.region_id, issue.constraint_mm) == (0, 3)
+    # Both remedies in the message work, and Edge run counts in either order.
+    assert not codes(generate(arm(1.6, 2), EDGE, FILL))
+    assert not codes(generate(arm(1.6, 2), FILL, EDGE))
+    assert not codes(generate(arm(1.6, 2), layer("TATAMI", spacing_mm=1)))
+    # A row reaches the wider arm, and the short one ends within one row spacing.
+    assert not codes(generate(arm(1.1, 3.9), FILL))
+    assert not codes(generate(arm(1.3, 3, length=3), FILL))
+
+
+def test_an_edge_run_that_misses_the_arm_does_not_hide_it() -> None:
+    r = generate(arm(1.6, 2), layer("EDGE_RUN", inset_mm=1.2), FILL)
+    messages = [d.message for d in r.diagnostics]
+    assert len(messages) == 2 and "Edge run underlay leaves out parts" in messages[0]
+    assert "Fill underlay leaves a part of this area without rows" in messages[1]
+
+
+def test_rows_across_a_gap_do_not_support_an_arm() -> None:
+    # Two arms 0.2 mm apart. Rows at x = 4 and 7 reach only the wide one.
+    pair = ring(
+        *((0, 0), (20, 0), (20, 10), (9, 10), (9, 30), (3.3, 30)),
+        *((3.3, 10), (3.1, 10), (3.1, 30), (1.3, 30), (1.3, 10), (0, 10)),
+    )
+    r = generate(PolygonGeometry(exterior=pair), FILL)
+    assert {round(x, 6) for run in r.underlay for x, y in xy(run) if y > 13} == {4, 7}
+    assert codes(r) == ["UNDERLAY_PARTIAL"]
+
+
+def test_touching_paths_are_measured_separately() -> None:
+    # Buffering these two paths in one call returns an invalid shape in GEOS 3.13.
+    six = ring((13.5, 0), (5, 11.2), (-6.3, 11.4), (-10.5, 0), (-6.7, -9.3), (5.1, -10.1))
+    assert not codes(generate(PolygonGeometry(exterior=six), EDGE, FILL))
+
+
 def test_a_region_without_rows_gets_no_underlay() -> None:
     # The second region lies between two scanlines. Contraction removes it in the other case.
     flat = (box(), box(30, 0.6, 10, 0.3))
@@ -258,6 +309,7 @@ def test_a_geometry_failure_drops_only_the_underlay(monkeypatch: pytest.MonkeyPa
 
     plain = generate(box(), layer("NONE", stitch_length_mm=None, inset_mm=None))
     complete = generate(box(), EDGE)
+    bare = generate(arm(1.6, 2), FILL)
     with monkeypatch.context() as patch:
         patch.setattr(underlay, "_shrink", fail)
         r = generate(box(), EDGE, FILL)
@@ -266,6 +318,8 @@ def test_a_geometry_failure_drops_only_the_underlay(monkeypatch: pytest.MonkeyPa
     # The coverage hint alone is not worth a layer.
     monkeypatch.setattr(underlay.geo.sh, "difference", fail)
     assert generate(box(), EDGE).underlay == complete.underlay
+    r = generate(arm(1.6, 2), FILL)
+    assert r.underlay == bare.underlay and not codes(r)
 
 
 # Random shapes that once failed, reduced to a few points: shape, inset and layer.
