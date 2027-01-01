@@ -1,0 +1,64 @@
+name: Bug report
+description: Something is broken or gives a wrong result
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository is public. Check attachments first. A `.stitchos` file with an embedded image contains the whole original, including metadata such as GPS location.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Choose ...
+        3. See ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Editor or viewer
+        - Stitch generation
+        - DST export
+        - Reference images
+        - Project files or recovery
+        - Startup or installation
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: 0.1.0, or the output of git rev-parse --short HEAD
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Embroidery machine and fabric
+      description: Only for sew-out problems.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Terminal output
+      description: Remove personal paths and names.
+      render: text
