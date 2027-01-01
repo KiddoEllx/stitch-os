@@ -17,7 +17,7 @@ from app.engines.underlay import (
     sew_lane,
     too_short,
 )
-from app.geometry import AccuracyError, LimitError
+from app.geometry import GeometryError, LimitError
 from app.geometry import _geos as geo
 from app.geometry.precision import MAX_SCANLINES
 from app.geometry.primitives import ORIGIN, axis, distance, dot, perpendicular
@@ -30,6 +30,8 @@ NAMES = {UnderlayType.EDGE_RUN: "Edge run", UnderlayType.TATAMI: "Fill"}
 _PRECISION_MM = 1e-7
 _ROUNDOFF = 1e-9
 _MITRE_LIMIT = 5
+# Bounds the clipping work. Stitches are counted once they are sewn.
+MAX_INTERVALS = 100_000
 # GEOS simplifies a boundary by up to this fraction of the offset.
 _BUFFER_ERROR = 0.01
 
@@ -65,6 +67,7 @@ def _shrink(shape: geo.sh.Geometry, amount: float) -> geo.sh.Geometry:
     return result if result.is_valid else result.buffer(0)
 
 
+@geo.guarded
 def _areas(source: geo.sh.Polygon, inset: float) -> list[geo.sh.Polygon]:
     """Usable parts inside the inset. Each has two distinct sides everywhere it counts."""
     boundary = source.boundary
@@ -94,8 +97,14 @@ def _rings(area: geo.sh.Polygon, position: Point2D | None) -> Iterator[list[Poin
         yield [*points, points[0]]
 
 
+def _sewable(a: Point2D, b: Point2D, limit: float) -> bool:
+    """Whether equal stitches within the limit are all long enough."""
+    length = distance(a, b)
+    return length >= MINIMUM_STITCH_MM * max(1, ceil(length / limit))
+
+
 def _rows(
-    area: geo.sh.Polygon, angle: float, spacing: float, budget: int
+    area: geo.sh.Polygon, angle: float, spacing: float, limit: float
 ) -> dict[int, list[Ends]]:
     """Parallel intervals at the exact spacing, centered on this area."""
     direction = axis(angle)
@@ -106,8 +115,6 @@ def _rows(
     if ratio > MAX_SCANLINES:
         raise LimitError("Increase the underlay row spacing")
     count = max(1, ceil(ratio - _ROUNDOFF))
-    if count > budget:
-        raise LimitError("Underlay exceeds the stitch limit. Increase its settings")
     phase = low + (span - (count - 1) * spacing) / 2
     clipped = _clip_region(
         area,
@@ -117,13 +124,13 @@ def _rows(
         ORIGIN,
         phase,
         min(MAX_SCANLINES, count + 2),
-        max(1, budget),
+        MAX_INTERVALS,
     )
     rows = {}
     for row in clipped:
         # A corner can leave an interval too short to sew.
         ends = [(s.start, s.end) for s in row.segments]
-        ends = [(a, b) for a, b in ends if distance(a, b) >= MINIMUM_STITCH_MM]
+        ends = [(a, b) for a, b in ends if _sewable(a, b, limit)]
         if ends:
             rows[row.index] = ends
     return rows
@@ -145,9 +152,7 @@ def _chains(
         return divide(a, b, limit)
 
     def connect(a: Point2D, b: Point2D) -> list[Point2D]:
-        if distance(a, b) < MINIMUM_STITCH_MM or not clear(
-            geo.sh.LineString([geo.xy(a), geo.xy(b)])
-        ):
+        if not _sewable(a, b, limit) or not clear(geo.sh.LineString([geo.xy(a), geo.xy(b)])):
             return []
         points = stitches(a, b)
         return points if inside(points[:-1]) else []
@@ -200,6 +205,7 @@ def _edges(
         yield points
 
 
+@geo.guarded
 def _sew(
     rid: int,
     layer: UnderlayLayer,
@@ -235,7 +241,7 @@ def _sew(
             lanes = _edges(area, position, limit, tolerance, clear, room)
         else:
             assert layer.spacing_mm is not None
-            rows = _rows(area, angle, layer.spacing_mm, room)
+            rows = _rows(area, angle, layer.spacing_mm, limit)
             lanes = _chains(rows, position, limit, clear, inside, room)
         for points in lanes:
             if too_short(points):
@@ -250,16 +256,25 @@ def _sew(
             commands = tuple(Stitch(target=q) for q in points[1:])
             runs.append(UnderlayFragment(rid, layer.kind, points[0], commands))
     if not runs:
-        raise Unfit("No row is long enough to sew")
+        raise Unfit("No row has room for stitches long enough to sew")
     return runs
 
 
+@geo.guarded
 def _uncovered(source: geo.sh.Polygon, areas: list[geo.sh.Polygon], inset: float) -> bool:
     """Whether a part larger than the narrowest usable square is left without the layer."""
     reached = _shrink(geo.sh.MultiPolygon(areas), -inset - _PRECISION_MM)
     # Nearly coincident edges need a fixed grid to overlay reliably.
     rest = geo.sh.difference(source, reached, grid_size=_PRECISION_MM)
     return any(g.area > (2 * inset) ** 2 for g in geo.parts(rest))
+
+
+def _partial(source: geo.sh.Polygon, areas: list[geo.sh.Polygon], inset: float) -> bool:
+    try:
+        return _uncovered(source, areas, inset)
+    except GeometryError:
+        # Only the hint is lost. The layer itself is valid.
+        return False
 
 
 @geo.guarded
@@ -282,6 +297,7 @@ def generate_underlay(
     # Sparse rows cross the top rows at a right angle.
     angle = (p.angle_deg + 90) % 360
     runs: list[UnderlayFragment] = []
+    start = rows[0].fragments[0].initial_position
 
     def warn(code: str, message: str, rid: int, inset: float) -> None:
         issues.append(
@@ -300,26 +316,29 @@ def generate_underlay(
         for layer in p.underlay.layers:
             inset = inset_of(layer)
             name = NAMES[layer.kind]
-            areas = _areas(source, inset)
             try:
+                areas = _areas(source, inset)
                 if not areas:
                     raise Unfit(f"The area is too small for a {inset:g} mm inset")
-                position = runs[-1].commands[-1].target if runs else None
+                position = runs[-1].commands[-1].target if runs else start
                 added = _sew(rid, layer, areas, source, angle, position, budget)
-            except (Unfit, AccuracyError) as exc:
+                partial = _partial(source, areas, inset)
+            except LimitError:
+                raise
+            except (Unfit, GeometryError) as exc:
                 message = str(exc) if isinstance(exc, Unfit) else "Its geometry is too fine"
                 warn("UNDERLAY_SKIPPED", f"{name} underlay left out. {message}", rid, inset)
                 continue
             runs += added
             budget -= sum(len(run.commands) for run in added)
-            if _uncovered(source, areas, inset):
+            if partial:
                 warn(
                     "UNDERLAY_PARTIAL",
                     f"{name} underlay leaves out parts narrower than about {2 * inset:g} mm",
                     rid,
                     inset,
                 )
-    return _meet(runs, rows[0].fragments[0].initial_position)
+    return _meet(runs, start)
 
 
 def _meet(runs: list[UnderlayFragment], start: Point2D) -> tuple[UnderlayFragment, ...]:

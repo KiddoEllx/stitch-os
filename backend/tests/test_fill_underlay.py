@@ -109,8 +109,8 @@ def test_none_keeps_the_reference_files() -> None:
 def test_hole_example_trims_and_jumps() -> None:
     before = build_example(reference(True))
     assert counts(before) == (4, 13)
-    # No trims. Each layer adds one travel split into two jumps.
-    for layers, jumps in (([EDGE], 15), ([FILL], 15), ([EDGE, FILL], 17)):
+    # No trims. The first jump leads from the unchanged start to the underlay.
+    for layers, jumps in (([EDGE], 16), ([FILL], 16), ([EDGE, FILL], 18)):
         assert counts(put(before, *layers)) == (4, jumps)
 
 
@@ -120,7 +120,7 @@ def test_ties_surround_each_run() -> None:
         ProfileEdit(source=source, revision=source.design.revision, profile="workspace-v2")
     )
     order = roles(view)
-    assert order[0] == "TIE_IN" and order[1] == "UNDERLAY"
+    assert order[:3] == ["JUMP", "TIE_IN", "UNDERLAY"]
     for i, role in enumerate(order):
         if role == "TRIM":
             assert order[i - 1] == "TIE_OFF"
@@ -221,6 +221,38 @@ def test_regions_are_reached_by_jumps_only() -> None:
             line = geo.sh.LineString([geo.xy(position), geo.xy(command.target)])
             assert any(s.covers(line) for s in shapes)
         position = getattr(command, "target", position)
+
+
+def test_islands_are_separate_even_between_underlay_and_rows() -> None:
+    areas = (box(), box(x=30))
+    obj = with_layers(fill(), EDGE)
+    result = tatami_fill.generate(areas, obj.parameters, options=opts())
+    bound = BoundResult(result, obj.id, 7, "A")
+    d = design(obj)
+
+    def controls(**options: bool) -> list[str]:
+        chosen = SequenceOptions(trim_excluded=False, trim_unknown=False, **options)
+        r = sequence(d, [bound], options=chosen)
+        assert r.plan is not None, r.diagnostics
+        assert replay(r.plan, d, [bound], options=chosen) == r
+        order = [b.role for b in r.provenance]
+        last = max(i for i, role in enumerate(order) if role == "UNDERLAY")
+        return order[last + 1 : order.index("SOURCE")]
+
+    # The last underlay run is on one island and the first row on the other.
+    assert controls(trim_disconnected=True) == ["TRIM", "JUMP"]
+    assert controls(trim_disconnected=False) == ["JUMP"]
+
+
+def test_underlay_never_blocks_an_export_that_worked() -> None:
+    # A short stitch at a sharp tip reaches two DST positions only from the top start.
+    obj = fill(box().model_copy(update={"exterior": ring((0, 0), (10, -0.63), (3.72, 3.1))}))
+    settings = obj.parameters.model_copy(update={"row_spacing_mm": 0.4, "angle_deg": 45.0})
+    before = build_example(design(obj.model_copy(update={"parameters": settings})))
+    assert encode(before).data
+    view = put(before, EDGE, FILL)
+    assert view.plan.initial_position == before.plan.initial_position
+    assert encode(view).data
 
 
 def test_two_objects_keep_their_own_underlay() -> None:

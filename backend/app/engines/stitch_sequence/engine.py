@@ -7,6 +7,7 @@ from math import fsum
 from pydantic import ValidationError
 
 from app.domain.design import EmbroideryDesign
+from app.domain.geometry import Point2D
 from app.domain.plan import ColorChange, Command, End, Jump, Stitch, StitchPlan, Stop, Trim
 from app.engines.running_stitch import Severity, Status
 from app.geometry import GeometryError
@@ -24,7 +25,7 @@ from .models import (
     SequenceStatistics,
 )
 from .sources import Fragment, Inputs, Rejected, Report, normalize
-from .transitions import assemble
+from .transitions import assemble, disconnected
 
 
 @geo.guarded
@@ -142,10 +143,7 @@ def _verify(
                         or destination.region is None
                     ):
                         unsafe = opts.trim_unknown
-                    elif (
-                        prior.role == destination.role
-                        and prior.source.region_id != destination.source.region_id
-                    ):
+                    elif disconnected(prior, destination):
                         unsafe = opts.trim_disconnected
                     else:
                         unsafe = opts.trim_excluded and not destination.region.covers(
@@ -216,6 +214,14 @@ def _verify(
     )
 
 
+def _origin(fragments: list[Fragment]) -> Point2D:
+    """Start where the top stitches do, so fill underlay never moves the DST grid."""
+    first = fragments[0]
+    if first.role == "UNDERLAY" and first.source.region_id is not None:
+        return next((f.start for f in fragments if f.role == "SOURCE"), first.start)
+    return first.start
+
+
 def _run(
     design: EmbroideryDesign,
     results: Inputs,
@@ -227,7 +233,7 @@ def _run(
         options = SequenceOptions.model_validate(options)
         design = EmbroideryDesign.model_validate(design)
         fragments = normalize(design, results, options, report)
-        start = options.initial_position or fragments[0].start
+        start = options.initial_position or _origin(fragments)
         thread = options.initial_thread_id or fragments[0].source.thread_id
         if thread not in design.palette.ids:
             report.fail("UNKNOWN_THREAD", "Initial thread is missing from the palette")

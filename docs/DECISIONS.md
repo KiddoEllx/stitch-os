@@ -284,7 +284,9 @@ Satin underlay is one pass that ends at the top start, so nothing may come betwe
 
 Sew the underlay of every region before the first row. The rows are ordered by scanline and already alternate between regions, so finishing one region at a time would change the top order that existing files hold.
 
-Inset from the boundary before compensation, as for Satin. Underlay regions then have their own numbers, and a comparison with a row region uses coverage instead.
+Inset from the boundary before compensation, as for Satin. Underlay regions then have their own numbers, so an underlay run and a row are compared by whether their regions meet.
+
+Start the plan at the first top stitch, as without underlay, and jump to the first run. DST positions are rounded from the start, so a start at the underlay would move every top stitch on that grid and could make a working design impossible to export. The cost is one jump.
 
 Center the sparse rows in each area at the exact spacing. Aligning them to the shared grid of the top rows could leave a small area with a single row at its edge. Join neighboring rows with a sewn stitch only where it stays inside the inset.
 

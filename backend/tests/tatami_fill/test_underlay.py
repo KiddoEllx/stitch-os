@@ -1,14 +1,15 @@
 """Edge run and sparse fill underlay without the sequencer."""
 
 from itertools import pairwise
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 
 import pytest
 import shapely as sh
+from shapely.errors import GEOSException
 
 from app.domain.geometry import PolygonGeometry
 from app.domain.parameters import TatamiFillParameters, Underlay, UnderlayLayer
-from app.engines.tatami_fill import TatamiFillResult, UnderlayFragment
+from app.engines.tatami_fill import TatamiFillResult, UnderlayFragment, underlay
 from app.engines.tatami_fill import generate as build
 from app.geometry import _geos as geo
 from tests.tatami_fill import box, circle, holed, opts, params, ring
@@ -115,8 +116,8 @@ def test_solid_fill_is_one_run_of_centered_rows() -> None:
     # 19 mm of usable width holds seven rows 3 mm apart with 0.5 mm left on each side.
     assert sorted({round(x, 6) for x, _ in xy(run)}) == [1, 4, 7, 10, 13, 16, 19]
     # Moving the artwork moves its rows with it, unlike the shared grid of the top rows.
-    (moved,) = generate(box(100.25, -3), FILL).underlay
-    assert [(x - 100.25, y + 3) for x, y in xy(moved)] == [pytest.approx(q) for q in xy(run)]
+    (moved,) = generate(box(100.25, -4), FILL).underlay
+    assert [(x - 100.25, y + 4) for x, y in xy(moved)] == [pytest.approx(q) for q in xy(run)]
 
 
 @pytest.mark.parametrize("angle", [0, 45, 300])
@@ -211,7 +212,6 @@ def test_limits_fail_without_a_partial_result() -> None:
     assert r.diagnostics[0].code == "INVALID_STITCH_LENGTH"
     for bad in (
         layer("TATAMI", spacing_mm=1e-7),
-        layer("TATAMI", stitch_length_mm=1e-9),
         layer("EDGE_RUN", stitch_length_mm=1e-9),
     ):
         r = generate(box(), bad)
@@ -226,6 +226,46 @@ def test_limits_fail_without_a_partial_result() -> None:
         assert r.status == status
     r = generate(box(), layer("EDGE_RUN", stitch_length_mm=0.1))
     assert codes(r) == ["UNDERLAY_SKIPPED"] and "too short to sew" in r.diagnostics[0].message
+    for length in (0.1, 1e-9):
+        r = generate(box(), layer("TATAMI", stitch_length_mm=length))
+        assert codes(r) == ["UNDERLAY_SKIPPED"] and r.rows
+
+
+def test_a_connector_too_short_to_sew_does_not_drop_the_layer() -> None:
+    # The nearest connector of 0.26 mm would split into two 0.13 mm stitches.
+    item = layer("TATAMI", stitch_length_mm=0.25, spacing_mm=0.26)
+    r = generate(box(w=3, h=3), item)
+    assert codes(r) == [] and r.underlay
+    for run in r.underlay:
+        assert all(0.15 <= hypot(c - a, d - b) <= 0.251 for (a, b), (c, d) in pairwise(xy(run)))
+
+
+def test_only_sewn_stitches_use_the_budget() -> None:
+    # One row at x = 3. The hole leaves 0.1 mm above it and one full stitch below.
+    source = box(w=6, h=4.1, holes=(box(2.4, 2.5, 1.2, 0.5).exterior,))
+    item = layer("TATAMI", stitch_length_mm=1.5, spacing_mm=5)
+    free = generate(source, item)
+    sewn = sum(len(run.commands) for run in free.underlay)
+    assert sewn == 1
+    budget = free.statistics.stitch_count + sewn
+    r = build(source, with_layers(item), options=opts(maximum_generated_stitches=budget))
+    assert r.underlay == free.underlay
+
+
+def test_a_geometry_failure_drops_only_the_underlay(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: object, **__: object) -> None:
+        raise GEOSException("TopologyException")
+
+    plain = generate(box(), layer("NONE", stitch_length_mm=None, inset_mm=None))
+    complete = generate(box(), EDGE)
+    with monkeypatch.context() as patch:
+        patch.setattr(underlay, "_shrink", fail)
+        r = generate(box(), EDGE, FILL)
+    assert codes(r) == ["UNDERLAY_SKIPPED"] * 2
+    assert r.rows == plain.rows and not r.underlay
+    # The coverage hint alone is not worth a layer.
+    monkeypatch.setattr(underlay.geo.sh, "difference", fail)
+    assert generate(box(), EDGE).underlay == complete.underlay
 
 
 # Random shapes that once failed, reduced to a few points: shape, inset and layer.
@@ -265,6 +305,7 @@ def test_degenerate_insets_skip_or_stay_inside(
 ) -> None:
     r = generate(source, item)
     assert r.status != "ERROR", r.diagnostics
+    assert not any("geometry is too fine" in d.message for d in r.diagnostics)
     boundary = geo.polygon(source, 0.01).boundary
     for run in r.underlay:
         assert boundary.distance(sh.LineString(xy(run))) >= item.inset_mm - CHORD
