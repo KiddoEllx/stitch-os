@@ -89,6 +89,19 @@ import {
 } from "./shortcuts";
 import "./viewer.css";
 
+function regenerationWarning(replay: Replay, recovered: boolean) {
+  if (replay.savedStitches === undefined) return "";
+  const before = replay.savedStitches.toLocaleString();
+  const after = replay.penetrations.length.toLocaleString();
+  return (
+    "The saved stitches did not match this version of STITCH OS, so they were regenerated from the design. " +
+    `Stitches: ${before} saved, ${after} now. Check them before exporting. ` +
+    (recovered
+      ? "Save to keep the result."
+      : "The file on disk stays unchanged until you save.")
+  );
+}
+
 type ViewerProps = { initial?: NativeInput; back?: () => void };
 export function Viewer(props: ViewerProps) {
   const keyboard = useKeyboard();
@@ -116,6 +129,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
   });
   const [current, setCurrent] = useState<DocumentState | null>(null);
   const [error, setError] = useState("");
+  const [warning, setWarning] = useState("");
   const [exporting, setExporting] = useState(false);
   const [draft, preview] = useState<Draft | null>(null);
   const [drawing, draw] = useState<Drawing | null>(null);
@@ -132,6 +146,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
     open: openNative,
     error: setError,
     saved: (state, filename) => {
+      setWarning("");
       const saved = state.history!.entries[state.history!.cursor]!.source;
       setCurrent((prev) =>
         prev?.files === state.files
@@ -360,6 +375,7 @@ function DocumentViewer({ initial, back }: ViewerProps) {
               id: request.id,
               history: nextHistory,
             });
+            setWarning(regenerationWarning(data.replay, !!native?.recover));
             preview(null);
             setInspectorDraft(false);
             setImageDraft(undefined);
@@ -563,6 +579,18 @@ function DocumentViewer({ initial, back }: ViewerProps) {
               <X />
             </ToolButton>
           )}
+        </div>
+      )}
+      {warning && (
+        <div className="notice" role="status">
+          <span>{warning}</span>
+          <ToolButton
+            label="Dismiss warning"
+            className="icon"
+            onClick={() => setWarning("")}
+          >
+            <X />
+          </ToolButton>
         </div>
       )}
       {current && (

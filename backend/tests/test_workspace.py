@@ -127,11 +127,58 @@ def test_corruption_and_missing_settings_are_rejected() -> None:
         with pytest.raises(ValueError):
             open_workspace(invalid)
     doc = json.loads(data)
-    doc["stitch_plan"]["commands"][0]["target"]["x"] += 0.1
-    with pytest.raises(ValueError, match="does not match"):
-        open_workspace(json.dumps(doc).encode())
     doc["stitch_plan"] = None
     with pytest.raises(ValueError, match="does not match"):
         open_workspace(json.dumps(doc).encode())
     with pytest.raises(ValueError, match="read-only"):
         save(example("line").model_copy(update={"edit_source": None}))
+
+
+def older(data: bytes) -> bytes:
+    """A valid file whose stitches another engine version placed differently."""
+    doc = json.loads(data)
+    commands = doc["stitch_plan"]["commands"]
+    commands[0]["target"]["x"] += 0.1
+    del commands[1]
+    return json.dumps(doc).encode()
+
+
+def test_changed_engine_output_is_regenerated_with_a_warning(tmp_path: Path) -> None:
+    view = example("line")
+    data = older(save(view))
+    restored = open_workspace(data)
+    assert restored.saved_stitches == view.plan.statistics.stitches - 1
+    assert restored.model_copy(update={"saved_stitches": None}) == view
+    assert encode(restored).data == encode(view).data
+    # Saving writes the regenerated plan, and the warning never enters the file.
+    assert save(restored) == save(view)
+    assert open_workspace(save(restored)).saved_stitches is None
+
+    token = secrets.token_urlsafe()
+    settings = Settings.from_environment(token).model_copy(update={"database": tmp_path / "db"})
+    url = "/api/v1/preview/"
+    with TestClient(create_app(settings)) as client:
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        opened = client.post(url + "workspace", content=data)
+        assert opened.json()["saved_stitches"] == 7
+        assert client.post(url + "serialize", content=opened.content).content == save(view)
+        assert client.post(url + "dst", content=opened.content).status_code == 200
+        intact = client.post(url + "workspace", content=save(view))
+        assert "saved_stitches" not in intact.json()
+
+
+def test_differing_plan_does_not_hide_damage() -> None:
+    doc = json.loads(older(save(example("line"))))
+    plan, (layer,) = doc["stitch_plan"], doc["source"]["design"]["layers"]
+    for invalid in (
+        doc | {"stitch_plan": plan | {"finalized": False}},
+        doc | {"stitch_plan": plan | {"source_revision": 2}},
+        doc | {"stitch_plan": plan | {"initial_thread_id": "missing"}},
+        doc | {"stitch_plan": plan | {"commands": plan["commands"][:-1]}},
+        doc | {"stitch_plan": plan | {"commands": [{"kind": "STITCH"}, *plan["commands"]]}},
+    ):
+        with pytest.raises(ValueError):
+            open_workspace(json.dumps(invalid).encode())
+    layer["visible"] = False
+    with pytest.raises(ValueError, match="hidden source"):
+        open_workspace(json.dumps(doc).encode())

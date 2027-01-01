@@ -2347,3 +2347,47 @@ it("offers no lock stitch switch for imports without regeneration settings", asy
   await screen.findByRole("heading", { name: "Sample" });
   expect(screen.queryByRole("switch")).toBeNull();
 });
+
+it("warns when opening regenerated the stitches, until dismissed or saved", async () => {
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(
+    "00000000-0000-4000-8000-000000000000",
+  );
+  const view = plans.hole.view as Preview;
+  const { design_id: id, revision } = view;
+  const replay = indexPlan({
+    ...view,
+    saved_stitches: 1234,
+    edit_source: {
+      profile: "workspace-v1",
+      design: { id, revision, layers: [] },
+    },
+  });
+  const file: Loaded = {
+    input: { id: "file", recover: false },
+    filename: "Old.stitchos",
+    snapshot: new ArrayBuffer(2),
+    replay,
+  };
+  const text = /1,234 saved, \d+ now.*unchanged until you save/;
+  render(<Viewer />);
+  await screen.findByRole("heading", { name: "Sample" });
+  expect(screen.queryByText(text)).toBeNull();
+  vi.mocked(load).mockResolvedValueOnce(file);
+  fireEvent.click(button("Open Project"));
+  expect(await screen.findByText(text)).toBeVisible();
+  expect(screen.queryByText("Unsaved")).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith(
+    "write_project",
+    expect.anything(),
+    expect.anything(),
+  );
+  fireEvent.click(button("Dismiss warning"));
+  expect(screen.queryByText(text)).toBeNull();
+
+  vi.mocked(load).mockResolvedValueOnce({ ...file });
+  fireEvent.click(button("Open Project"));
+  expect(await screen.findByText(text)).toBeVisible();
+  vi.mocked(invoke).mockResolvedValue("Old.stitchos");
+  fireEvent.click(button("Save"));
+  await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+});
