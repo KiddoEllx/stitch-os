@@ -170,7 +170,7 @@ def main() -> None:
                 ]
             )
         )
-        shutil.copyfile(backend / "tests/legacy_step18.json", folder / "legacy.json")
+        shutil.copyfile(backend / "tests/fixtures/legacy_step18.json", folder / "legacy.json")
         check("startup", [*PS, "-Evidence", str(folder)])
         check("native", [*PS, "-Evidence", str(folder), "-Viewer"])
         report["viewer"] = json.loads((folder / "viewer.json").read_text("utf8"))

@@ -2,6 +2,7 @@
 name = "stitch-os"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 publish = false
 
 # Keep full-resolution pixel loops responsive in the development desktop.

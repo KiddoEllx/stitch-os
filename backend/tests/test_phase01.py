@@ -346,7 +346,7 @@ def test_phase_chain(key: str, tmp_path: Path) -> None:
 
 
 def test_legacy_and_malformed() -> None:
-    data = Path(__file__).with_name("legacy_step18.json").read_bytes()
+    data = (Path(__file__).parent / "fixtures/legacy_step18.json").read_bytes()
     view = open_project(data)
     assert not view.provenance and view.plan == deserialize_project(data).stitch_plan
     assert view.plan.commands[5].kind == "STOP" and len(view.plan.commands) == 57
