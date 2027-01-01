@@ -4,7 +4,7 @@ import type { Replay, StitchSettings } from "./replay";
 import type { PropertyChange } from "./selection";
 import {
   chooseUnderlay,
-  underlayChoices,
+  maximumFillStitch,
   underlayForm,
   type UnderlayDraft,
   type UnderlayKey,
@@ -132,10 +132,14 @@ export function PropertiesPanel({
   const thread = r.threads.findIndex((t) => t.id === threadId);
   const count = selectionCount(r, ids);
   const underlaid = selectionCount(r, ids, ["UNDERLAY"]);
-  const underlay = satin ? underlayForm(params, draft) : undefined;
+  const underlay =
+    type === "SATIN" || type === "TATAMI_FILL"
+      ? underlayForm(type, params, draft)
+      : undefined;
   const skipped = r.diagnostics.filter(
     (d) =>
-      d.code === "UNDERLAY_SKIPPED" && ids.includes(d.source_object_id ?? ""),
+      ["UNDERLAY_SKIPPED", "UNDERLAY_PARTIAL"].includes(d.code) &&
+      ids.includes(d.source_object_id ?? ""),
   );
   const split = shared(params.map((p) => (p.split ? "on" : "off")));
   const splitOn = (draft.split ?? split) === "on";
@@ -171,8 +175,8 @@ export function PropertiesPanel({
       if (n < 0 || n >= 360) errors[key] = "Use 0° up to, but excluding, 360°.";
     } else if (key !== "pull_compensation_mm" && n <= 0)
       errors[key] = "Enter a positive length.";
-    else if (key === "stitch_length_mm" && hasFill && n > 4)
-      errors[key] = "Tatami allows up to 4 mm.";
+    else if (key === "stitch_length_mm" && hasFill && n > maximumFillStitch)
+      errors[key] = `Tatami allows up to ${maximumFillStitch} mm.`;
     if (key === "piece") patch.split = { maximum_piece_length_mm: n };
     else patch[key] = n;
   }
@@ -368,28 +372,6 @@ export function PropertiesPanel({
                   on: "On",
                 })}
                 {splitOn && numeric("piece")}
-                {choice(
-                  "underlay",
-                  "Underlay",
-                  underlay!.original,
-                  underlayChoices,
-                )}
-                {underlay!.groups.map(({ kind, name, fields }) => (
-                  <div
-                    key={kind}
-                    role="group"
-                    aria-label={name + " settings"}
-                    className="underlay-layer"
-                  >
-                    <div className="sub">{name} · Not tested on fabric</div>
-                    {fields.map((f) => entry(f.key, f.label, f.value))}
-                  </div>
-                ))}
-                {skipped.map((d, i) => (
-                  <p key={i} role="status">
-                    {d.message}
-                  </p>
-                ))}
               </>
             )}
             {tatami && (
@@ -408,6 +390,32 @@ export function PropertiesPanel({
                 <div className="sub">
                   Positive compensation expands the outside and shrinks holes.
                 </div>
+              </>
+            )}
+            {underlay && (
+              <>
+                {choice(
+                  "underlay",
+                  "Underlay",
+                  underlay.original,
+                  underlay.choices,
+                )}
+                {underlay.groups.map(({ kind, name, fields }) => (
+                  <div
+                    key={kind}
+                    role="group"
+                    aria-label={name + " settings"}
+                    className="underlay-layer"
+                  >
+                    <div className="sub">{name} · Not tested on fabric</div>
+                    {fields.map((f) => entry(f.key, f.label, f.value))}
+                  </div>
+                ))}
+                {skipped.map((d, i) => (
+                  <p key={i} role="status">
+                    {d.message}
+                  </p>
+                ))}
               </>
             )}
             <div className="property-actions">

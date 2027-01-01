@@ -28,6 +28,16 @@ def padded() -> EmbroideryObject:
     return obj.model_copy(update={"parameters": settings})
 
 
+def lined() -> EmbroideryObject:
+    obj = fill(holed())
+    layers = (
+        UnderlayLayer(kind="EDGE_RUN", stitch_length_mm=3, inset_mm=0.5),
+        UnderlayLayer(kind="TATAMI", stitch_length_mm=3, spacing_mm=3, inset_mm=0.5),
+    )
+    settings = obj.parameters.model_copy(update={"underlay": Underlay(layers=layers)})
+    return obj.model_copy(update={"parameters": settings})
+
+
 def fixtures() -> dict:
     cases = {
         "solid": ((fill(),), SequenceOptions()),
@@ -37,6 +47,7 @@ def fixtures() -> dict:
             SequenceOptions(tie_in=True, tie_off=True, stop_after=("run",)),
         ),
         "underlay": ((run(), padded()), SequenceOptions(tie_in=True, tie_off=True)),
+        "fill_underlay": ((lined(),), SequenceOptions(tie_in=True, tie_off=True)),
     }
     out = {}
     for key, (objects, opts) in cases.items():

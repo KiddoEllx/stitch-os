@@ -72,12 +72,20 @@ def _tie(
     return Stitch(target=tip), Stitch(target=anchor)
 
 
+def disconnected(previous: Fragment, f: Fragment) -> bool:
+    """Whether two fragments of one fill lie in separate components."""
+    if previous.role == f.role:
+        return previous.source.region_id != f.source.region_id
+    # Underlay regions precede compensation, so their numbers do not match the rows.
+    return previous.region is None or not f.region.intersects(previous.region)
+
+
 def _risk(
     previous: Fragment, f: Fragment, jumps: list[Jump], opts: SequenceOptions
 ) -> tuple[str, bool]:
     if previous.source.object_id != f.source.object_id or f.region is None:
         return "unknown common coverage", opts.trim_unknown
-    if previous.source.region_id != f.source.region_id:
+    if disconnected(previous, f):
         return "disconnected components", opts.trim_disconnected
     direct = geo.sh.LineString([geo.xy(previous.end), geo.xy(f.start)])
     if not f.region.covers(direct) or (

@@ -94,7 +94,7 @@ The starting values of 2.5 mm length, 2 mm zigzag spacing and 0.5 mm inset are g
 .\.venv\Scripts\python.exe -m benchmarks.underlay_sewout
 ```
 
-It writes a DST, a thread sheet and an editable project into a new `.tools\underlay-sewout-*` folder. Five 6 × 20 mm columns stand 6 mm apart. From left to right, and in sewing order: **None, Center run, Edge run, Zigzag, Edge run + Zigzag**. `--length`, `--spacing` and `--inset` change the values.
+It writes a DST, a thread sheet and an editable project into a new `.tools\underlay-sewout-*` folder. Five 6 × 20 mm columns stand 6 mm apart. From left to right, and in sewing order: **None, Center run, Edge run, Zigzag, Edge run + Zigzag**. `--length`, `--spacing` and `--inset` change the values. The same folder receives the [fill comparison](TATAMI_FILL_ENGINE.md#underlay).
 
 ## Measurements and diagnostics
 

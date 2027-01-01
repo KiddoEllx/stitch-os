@@ -7,6 +7,7 @@ from math import fsum
 from pydantic import ValidationError
 
 from app.domain.design import EmbroideryDesign
+from app.domain.geometry import Point2D
 from app.domain.plan import ColorChange, Command, End, Jump, Stitch, StitchPlan, Stop, Trim
 from app.engines.running_stitch import Severity, Status
 from app.geometry import GeometryError
@@ -24,7 +25,7 @@ from .models import (
     SequenceStatistics,
 )
 from .sources import Fragment, Inputs, Rejected, Report, normalize
-from .transitions import assemble
+from .transitions import assemble, disconnected
 
 
 @geo.guarded
@@ -47,6 +48,8 @@ def _verify(
     next_source = 0
     cursor = 0
     covering: str | None = None
+    topped: str | None = None
+    spread = False
     for block in ranges:
         report.source = block.source
         report.index = cursor
@@ -56,9 +59,21 @@ def _verify(
         begin = position
         copied = role in ("SOURCE", "UNDERLAY")
         required_kind = "STITCH" if copied or role in ("TIE_IN", "TIE_OFF") else role
-        if covering is not None and (role != "SOURCE" or block.source.object_id != covering):
-            report.fail("UNDERLAY_MISMATCH", "Underlay must lead directly to its top stitches")
-        covering = block.source.object_id if role == "UNDERLAY" else None
+        if covering is not None:
+            # Separate runs of a fill may travel. A Satin pass ends at the top start.
+            travel_roles = ("UNDERLAY", "TIE_OFF", "TRIM", "JUMP", "TIE_IN")
+            if block.source.object_id != covering or not (
+                role == "SOURCE" or (spread and role in travel_roles)
+            ):
+                report.fail("UNDERLAY_MISMATCH", "Underlay must lead to its own top stitches")
+        if role == "SOURCE":
+            covering = None
+            topped = block.source.object_id
+        elif role == "UNDERLAY":
+            if block.source.object_id == topped:
+                report.fail("UNDERLAY_MISMATCH", "Underlay must precede its top stitches")
+            covering = block.source.object_id
+            spread = block.source.region_id is not None
         if copied:
             f = fragments[next_source]
             if (
@@ -128,7 +143,7 @@ def _verify(
                         or destination.region is None
                     ):
                         unsafe = opts.trim_unknown
-                    elif prior.source.region_id != destination.source.region_id:
+                    elif disconnected(prior, destination):
                         unsafe = opts.trim_disconnected
                     else:
                         unsafe = opts.trim_excluded and not destination.region.covers(
@@ -199,6 +214,14 @@ def _verify(
     )
 
 
+def _origin(fragments: list[Fragment]) -> Point2D:
+    """Start where the top stitches do, so fill underlay never moves the DST grid."""
+    first = fragments[0]
+    if first.role == "UNDERLAY" and first.source.region_id is not None:
+        return next((f.start for f in fragments if f.role == "SOURCE"), first.start)
+    return first.start
+
+
 def _run(
     design: EmbroideryDesign,
     results: Inputs,
@@ -210,7 +233,7 @@ def _run(
         options = SequenceOptions.model_validate(options)
         design = EmbroideryDesign.model_validate(design)
         fragments = normalize(design, results, options, report)
-        start = options.initial_position or fragments[0].start
+        start = options.initial_position or _origin(fragments)
         thread = options.initial_thread_id or fragments[0].source.thread_id
         if thread not in design.palette.ids:
             report.fail("UNKNOWN_THREAD", "Initial thread is missing from the palette")

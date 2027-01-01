@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
+from itertools import chain
 from math import isfinite
 from typing import NoReturn
 
@@ -11,7 +12,12 @@ from app.domain.parameters import ManualStitchParameters, StitchType
 from app.domain.plan import Stitch
 from app.engines.running_stitch import Diagnostic, RunningStitchResult, Severity, Status
 from app.engines.satin_stitch import SatinStitchResult
-from app.engines.tatami_fill import FillFragment, FillRow, TatamiFillResult
+from app.engines.tatami_fill import (
+    FillFragment,
+    FillRow,
+    TatamiFillResult,
+    UnderlayFragment,
+)
 from app.geometry import _geos as geo
 from app.geometry.primitives import distance
 
@@ -156,13 +162,41 @@ def _validate(fragment: Fragment, declared: Point2D | None, report: Report) -> N
             report.fail("INVALID_FILL_FRAGMENT", "Source stitches leave their effective region")
 
 
+def _fill_underlay(
+    result: TatamiFillResult, obj: EmbroideryObject, revision: int, report: Report
+) -> Iterator[Fragment]:
+    """Runs before the rows. Their regions precede compensation and have their own indices."""
+    shapes = {}
+    if not isinstance(result.underlay, tuple):
+        report.fail("INVALID_FILL_FRAGMENT", "Expected an immutable underlay sequence")
+    for ordinal, f in enumerate(result.underlay):
+        if (
+            not isinstance(f, UnderlayFragment)
+            or type(f.region_id) is not int
+            or not 0 <= f.region_id < len(result.underlay_regions)
+        ):
+            report.fail("INVALID_FILL_FRAGMENT", "Invalid underlay run or region")
+        if f.region_id not in shapes:
+            region = PolygonGeometry.model_validate(result.underlay_regions[f.region_id])
+            shape = geo.polygon(region, result.options.maximum_curve_deviation_mm)
+            geo.sh.prepare(shape)
+            shapes[f.region_id] = shape
+        yield Fragment(
+            Source(obj.id, revision, obj.thread_id, ordinal, f.region_id),
+            f.initial_position,
+            f.commands,
+            shapes[f.region_id],
+            "UNDERLAY",
+        )
+
+
 def _fill(
     result: TatamiFillResult, obj: EmbroideryObject, revision: int, report: Report
 ) -> Iterator[Fragment]:
     shapes = {}
     seen = set()
     previous = None
-    ordinal = 0
+    ordinal = len(result.underlay)
     for row in result.rows:
         if (
             not isinstance(row, FillRow)
@@ -281,7 +315,10 @@ def normalize(
                         report.fail("EMPTY_FILL", "Visible fill has no rows")
                     report.record("EMPTY_FILL_SKIPPED", "Skipped empty fill at caller request")
                     continue
-                items = _fill(result, obj, design.revision, report)
+                items = chain(
+                    _fill_underlay(result, obj, design.revision, report),
+                    _fill(result, obj, design.revision, report),
+                )
             else:
                 source = Source(obj.id, design.revision, obj.thread_id, 0)
                 items = (Fragment(source, result.initial_position, result.commands),)
@@ -293,7 +330,7 @@ def normalize(
                     items = (under, replace(items[0], source=replace(source, ordinal=1)))
             start = remaining
             first = len(fragments)
-            underlay = 0
+            runs = underlay = 0
             for f in items:
                 report.source = f.source
                 if not isinstance(f.commands, tuple):
@@ -314,12 +351,14 @@ def normalize(
                     else result.final_position,
                     report,
                 )
-                underlay += len(f.commands) if f.role == "UNDERLAY" else 0
+                if f.role == "UNDERLAY":
+                    runs += 1
+                    underlay += len(f.commands)
                 fragments.append(f)
             if (
                 isinstance(result, TatamiFillResult)
                 and result.statistics
-                and result.statistics.fragment_count != len(fragments) - first
+                and result.statistics.fragment_count != len(fragments) - first - runs
             ):
                 report.fail("INVALID_RESULT", "Fragment count disagrees with statistics")
             if result.statistics and (

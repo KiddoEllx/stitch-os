@@ -26,10 +26,18 @@ const zigzag = {
   spacing_mm: 2,
   inset_mm: 0.5,
 } as const;
+const fill = { ...zigzag, kind: "TATAMI", spacing_mm: 3 } as const;
 const none = { kind: "NONE" } as const;
 afterEach(cleanup);
 
 function open(...stacks: UnderlayLayer[][]) {
+  return openAs("SATIN", stacks);
+}
+function openAs(
+  family: "SATIN" | "TATAMI_FILL",
+  stacks: UnderlayLayer[][],
+  code = "UNDERLAY_SKIPPED",
+) {
   const replay = indexPlan(view);
   const objects = stacks.map((layers, i) => ({
     id: i ? "other" : "satin",
@@ -38,11 +46,12 @@ function open(...stacks: UnderlayLayer[][]) {
     visible: true,
     locked: false,
     parameters: {
-      stitch_type: "SATIN",
-      spacing_mm: 0.25,
-      maximum_stitch_length_mm: 7,
+      stitch_type: family,
       pull_compensation_mm: 0,
       underlay: { layers },
+      ...(family === "SATIN"
+        ? { spacing_mm: 0.25, maximum_stitch_length_mm: 7 }
+        : { row_spacing_mm: 1, stitch_length_mm: 4, angle_deg: 0 }),
     } as StitchSettings,
   }));
   const commit = vi.fn();
@@ -60,7 +69,7 @@ function open(...stacks: UnderlayLayer[][]) {
     },
     diagnostics: [
       {
-        code: "UNDERLAY_SKIPPED",
+        code,
         message: "Edge run underlay left out.",
         source_object_id: "other",
       },
@@ -188,4 +197,91 @@ it("shows an unlisted layer order without offering to edit it", () => {
   open([zigzag, edge]);
   expect(screen.getByLabelText("Underlay")).toHaveDisplayValue("Custom layers");
   expect(screen.queryByText(/Not tested on fabric/)).toBeNull();
+});
+
+it("accepts travel between the underlay runs of a fill only", () => {
+  const { view: data, underlay, sewn, ties } = plans.fill_underlay;
+  const filled = data as unknown as Preview;
+  const r = indexPlan(filled);
+  expect([r.underlay, r.ties]).toEqual([underlay, ties]);
+  expect(r.sewn).toBeCloseTo(sewn, 9);
+  const roles = filled.provenance!.map((b) => b.role);
+  const last = roles.lastIndexOf("UNDERLAY");
+  expect(roles.indexOf("SOURCE")).toBe(last + 2);
+  expect(roles.slice(0, last)).toContain("JUMP");
+  expect(selectionCount(r, ["fill"], ["UNDERLAY"])).toBe(underlay);
+  const change = (edit: (p: NonNullable<Preview["provenance"]>) => void) => {
+    const provenance = structuredClone(filled.provenance!);
+    edit(provenance);
+    return () => indexPlan({ ...filled, provenance });
+  };
+  expect(change((p) => (p[last + 1]!.role = "STOP"))).toThrow(/Invalid plan/);
+  expect(change((p) => (p[last]!.source.object_id = "other"))).toThrow();
+  // Without a region the run belongs to a Satin column, which never travels.
+  expect(change((p) => (p[last]!.source.region_id = null))).toThrow();
+});
+
+it("offers four choices on Tatami with their own starting values", () => {
+  const commit = openAs("TATAMI_FILL", [[none]]);
+  const select = screen.getByLabelText("Underlay");
+  expect(select).toHaveValue("NONE");
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["None", "Edge run", "Fill", "Edge run + Fill"]);
+  choose("EDGE_RUN+TATAMI");
+  expect(screen.getAllByText(/Not tested on fabric/)).toHaveLength(2);
+  expect(screen.queryByLabelText("Edge run row spacing (mm)")).toBeNull();
+  expect(screen.getByLabelText("Fill row spacing (mm)")).toHaveValue(3);
+  // The layer fields stay apart from those of the top rows.
+  expect(screen.getByLabelText("Row spacing (mm)")).toHaveValue(1);
+  type("Fill inset (mm)", "0.8");
+  apply();
+  expect(commit).toHaveBeenCalledExactlyOnceWith({
+    object_ids: ["satin"],
+    properties: {
+      underlay: [
+        { kind: "EDGE_RUN", stitch_length_mm: 3, inset_mm: 0.5 },
+        { kind: "TATAMI", stitch_length_mm: 3, spacing_mm: 3, inset_mm: 0.8 },
+      ],
+    },
+  });
+});
+
+it("edits each Tatami layer value and blocks invalid ones", () => {
+  const commit = openAs("TATAMI_FILL", [[fill]], "UNDERLAY_PARTIAL");
+  for (const [label, bad] of [
+    ["Fill stitch length (mm)", "4.1"],
+    ["Fill stitch length (mm)", "0"],
+    ["Fill row spacing (mm)", "-1"],
+    ["Fill inset (mm)", ""],
+  ] as const) {
+    type(label, bad);
+    expect(screen.getByRole("alert")).toBeVisible();
+    apply();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  }
+  expect(commit).not.toHaveBeenCalled();
+  for (const [label, key, value] of [
+    ["Fill stitch length (mm)", "stitch_length_mm", 4],
+    ["Fill row spacing (mm)", "spacing_mm", 2],
+    ["Fill inset (mm)", "inset_mm", 0.7],
+  ] as const) {
+    type(label, String(value));
+    apply();
+    expect(commit.mock.lastCall![0].properties).toEqual({
+      underlay: [{ kind: "TATAMI", [key]: value }],
+    });
+  }
+});
+
+it("names parts of a fill that a layer leaves out", () => {
+  openAs("TATAMI_FILL", [[fill], [fill]], "UNDERLAY_PARTIAL");
+  expect(screen.getByRole("status")).toHaveTextContent("left out");
+});
+
+it("keeps Satin layers on a fill visible as custom", () => {
+  openAs("TATAMI_FILL", [[zigzag]]);
+  expect(screen.getByLabelText("Underlay")).toHaveDisplayValue("Custom layers");
 });

@@ -171,9 +171,8 @@ def test_each_value_edits_saves_and_undoes(layers: list[dict], key: str, value: 
 
 def test_patch_guards() -> None:
     d = design(run(), column().layers[0].objects[0], fill())
-    for key in ("run", "fill"):
-        with pytest.raises(ValueError, match="Satin only"):
-            regenerate(edit(d, key, underlay=[EDGE]))
+    with pytest.raises(ValueError, match="Satin and Tatami only"):
+        regenerate(edit(d, "run", underlay=[EDGE]))
     tatami = {"kind": "TATAMI", "stitch_length_mm": 2.5, "spacing_mm": 2.0}
     with pytest.raises(ValueError, match="not available on Satin"):
         regenerate(edit(d, "satin", underlay=[tatami]))

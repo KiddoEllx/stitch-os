@@ -1,40 +1,60 @@
 import type { StitchSettings, UnderlayKind, UnderlayLayer } from "./replay";
 
-export const underlayChoices: Record<string, string> = {
-  NONE: "None",
-  CENTER_RUN: "Center run",
-  EDGE_RUN: "Edge run",
-  ZIGZAG: "Zigzag",
-  "EDGE_RUN+ZIGZAG": "Edge run + Zigzag",
+type Family = "SATIN" | "TATAMI_FILL";
+type Setting = "stitch_length_mm" | "spacing_mm" | "inset_mm";
+
+const underlayChoices: Record<Family, Record<string, string>> = {
+  SATIN: {
+    NONE: "None",
+    CENTER_RUN: "Center run",
+    EDGE_RUN: "Edge run",
+    ZIGZAG: "Zigzag",
+    "EDGE_RUN+ZIGZAG": "Edge run + Zigzag",
+  },
+  TATAMI_FILL: {
+    NONE: "None",
+    EDGE_RUN: "Edge run",
+    TATAMI: "Fill",
+    "EDGE_RUN+TATAMI": "Edge run + Fill",
+  },
 };
 
-const names = {
-  stitch_length_mm: "stitch length",
-  spacing_mm: "spacing",
-  inset_mm: "inset",
+// Computational guesses. No sew-out has tested them.
+const startingValues: Record<Family, Record<Setting, number>> = {
+  SATIN: { stitch_length_mm: 2.5, spacing_mm: 2, inset_mm: 0.5 },
+  TATAMI_FILL: { stitch_length_mm: 3, spacing_mm: 3, inset_mm: 0.5 },
 };
-type Setting = keyof typeof names;
+export const maximumFillStitch = 4;
+
 export type UnderlayKey = `${UnderlayKind}.${Setting}`;
 export type UnderlayDraft = Partial<Record<"underlay" | UnderlayKey, string>>;
 export type UnderlayPatch = { kind: UnderlayKind } & Partial<
   Record<Setting, number>
 >;
 
-// Computational guesses. No sew-out has tested them.
-const starting = { stitch_length_mm: 2.5, spacing_mm: 2, inset_mm: 0.5 };
-
-function stack(p: StitchSettings) {
+function stack(p: StitchSettings, choices: Record<string, string>) {
   const key = p.underlay?.layers.map((l) => l.kind).join("+") ?? "NONE";
-  return key in underlayChoices ? key : "custom";
+  return key in choices ? key : "custom";
 }
 
 function shared<T>(values: T[]) {
   return values.every((value) => value === values[0]) ? values[0] : undefined;
 }
 
-// Resolves the form for the selected Satin objects from their settings and the draft.
-export function underlayForm(params: StitchSettings[], draft: UnderlayDraft) {
-  const original = shared(params.map(stack));
+// Resolves the form for selected objects of one type from their settings and the draft.
+export function underlayForm(
+  family: Family,
+  params: StitchSettings[],
+  draft: UnderlayDraft,
+) {
+  const choices = underlayChoices[family];
+  const starting = startingValues[family];
+  const names = {
+    stitch_length_mm: "stitch length",
+    spacing_mm: family === "SATIN" ? "spacing" : "row spacing",
+    inset_mm: "inset",
+  };
+  const original = shared(params.map((p) => stack(p, choices)));
   const chosen = draft.underlay ?? original;
   const kinds = (
     !chosen || chosen === "NONE" || chosen === "custom" ? [] : chosen.split("+")
@@ -50,7 +70,7 @@ export function underlayForm(params: StitchSettings[], draft: UnderlayDraft) {
     const values: UnderlayPatch = { kind };
     patch.push(values);
     const settings: Setting[] =
-      kind === "ZIGZAG"
+      kind === "ZIGZAG" || kind === "TATAMI"
         ? ["stitch_length_mm", "spacing_mm", "inset_mm"]
         : ["stitch_length_mm", "inset_mm"];
     const fields = settings.map((setting) => {
@@ -63,19 +83,31 @@ export function underlayForm(params: StitchSettings[], draft: UnderlayDraft) {
         const n = Number(raw);
         if (!raw || !Number.isFinite(n)) errors[key] = "Enter a finite number.";
         else if (n <= 0) errors[key] = "Enter a positive length.";
+        else if (
+          family === "TATAMI_FILL" &&
+          setting === "stitch_length_mm" &&
+          n > maximumFillStitch
+        )
+          errors[key] = `Tatami allows up to ${maximumFillStitch} mm.`;
         values[setting] = n;
         changed = true;
       } else if (added) values[setting] = starting[setting];
       return {
         key,
         value,
-        label: `${underlayChoices[kind]} ${names[setting]}`,
+        label: `${choices[kind]} ${names[setting]}`,
       };
     });
-    return { kind, name: underlayChoices[kind]!, fields };
+    return { kind, name: choices[kind]!, fields };
   });
   if (chosen === "NONE") patch.push({ kind: "NONE" });
-  return { original, groups, errors, patch: changed ? patch : undefined };
+  return {
+    choices,
+    original,
+    groups,
+    errors,
+    patch: changed ? patch : undefined,
+  };
 }
 
 // A layer's typed values only survive while that layer stays selected.
