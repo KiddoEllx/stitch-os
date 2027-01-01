@@ -23,9 +23,16 @@ export class ProjectFiles {
   private first?: number;
   private latest?: Loaded;
   private referenceDraft = false;
+  // The state still held by an untouched recovery copy on disk.
+  private recovered?: Timeline["entries"][number];
 
-  constructor(id: string = crypto.randomUUID()) {
+  constructor(
+    id: string = crypto.randomUUID(),
+    recovered?: Timeline["entries"][number],
+  ) {
     this.id = id;
+    this.recovered = recovered;
+    this.referenceDraft = !!recovered?.embedded;
   }
 
   private enqueue<T>(operation: () => Promise<T>) {
@@ -63,6 +70,7 @@ export class ProjectFiles {
       if (this.latest === data) {
         this.cancel();
         this.referenceDraft = false;
+        this.recovered = undefined;
         // A cleanup failure cannot roll back a successful Save As binding.
         await this.release(false, true).catch((reason) =>
           warn(`Project saved. ${String(reason)}`),
@@ -73,7 +81,7 @@ export class ProjectFiles {
   }
 
   observe(
-    data: Loaded & Pick<DocumentState, "savedReference">,
+    data: Loaded & Pick<DocumentState, "history" | "savedReference">,
     dirty: boolean,
     error: (message: string) => void,
   ) {
@@ -95,6 +103,15 @@ export class ProjectFiles {
       }
       return;
     }
+    // Writing it again would replace stitches from another version with the
+    // regenerated ones, and the next recovery could no longer report them.
+    if (
+      this.recovered &&
+      data.history?.entries[data.history.cursor] === this.recovered
+    ) {
+      this.first = undefined;
+      return;
+    }
     this.first ??= Date.now();
     this.timer = window.setTimeout(
       () => {
@@ -104,6 +121,7 @@ export class ProjectFiles {
           if (this.closed || this.latest !== data) return;
           // Set before awaiting I/O: Undo may queue cleanup during the write.
           this.referenceDraft ||= !!(data.embedded || data.savedReference);
+          this.recovered = undefined;
           await this.write(bytes, "auto", data.embedded);
         }).catch((reason) => {
           if (!this.closed) error(`Autosave failed. ${String(reason)}`);

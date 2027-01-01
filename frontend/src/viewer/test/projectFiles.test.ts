@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { record } from "../history";
 import type { Loaded } from "../load";
 import { ProjectFiles } from "../projectFiles";
 import { blankReplay } from "../replay";
@@ -152,4 +153,82 @@ it("does not publish a delayed save after session retirement", async () => {
     retire: true,
     discard: true,
   });
+});
+
+// A recovered copy, one edit on top of it, and the same document after Undo.
+function recovery() {
+  const open = blank();
+  const first = record(open.replay.source!, "Opened design");
+  const changed = structuredClone(open.replay.source!);
+  changed.design.revision = 1;
+  const history = record(changed, "Edit", first);
+  const edit = blank();
+  edit.replay.source!.design.revision = 1;
+  return {
+    files: new ProjectFiles("recovered", first.entries[0]),
+    open: { ...open, history: first },
+    edit: { ...edit, history },
+    undone: { ...blank(), history: { ...history, cursor: 0 } },
+  };
+}
+const revisions = () =>
+  vi
+    .mocked(invoke)
+    .mock.calls.filter(([cmd]) => cmd === "write_project")
+    .map(
+      ([, bytes]) =>
+        JSON.parse(new TextDecoder().decode(bytes as Uint8Array)).design
+          .revision,
+    );
+
+it("leaves a recovered copy on disk untouched until the document changes", async () => {
+  const { files, open, edit, undone } = recovery();
+  files.observe(open, true, vi.fn());
+  await vi.runAllTimersAsync();
+  // An edit undone before its autosave leaves nothing to write either.
+  files.observe(edit, true, vi.fn());
+  await vi.advanceTimersByTimeAsync(1000);
+  files.observe(undone, true, vi.fn());
+  await vi.runAllTimersAsync();
+  expect(invoke).not.toHaveBeenCalled();
+  files.observe(edit, true, vi.fn());
+  await vi.runAllTimersAsync();
+  expect(revisions()).toEqual([1]);
+  // The copy now holds the edit, so Undo has to be written.
+  files.observe(undone, true, vi.fn());
+  await vi.runAllTimersAsync();
+  expect(revisions()).toEqual([1, 0]);
+});
+
+it("writes Undo when it arrives during the first autosave of a recovered copy", async () => {
+  const { files, open, edit, undone } = recovery();
+  let finish!: () => void;
+  vi.mocked(invoke).mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  files.observe(open, true, vi.fn());
+  files.observe(edit, true, vi.fn());
+  await vi.advanceTimersByTimeAsync(1200);
+  files.observe(undone, true, vi.fn());
+  finish();
+  await vi.runAllTimersAsync();
+  expect(revisions()).toEqual([1, 0]);
+});
+
+it("protects the recovered state again after saving removed its copy", async () => {
+  const { files, open, edit, undone } = recovery();
+  files.observe(open, true, vi.fn());
+  files.observe(edit, true, vi.fn());
+  vi.mocked(invoke).mockResolvedValueOnce("Saved.stitchos");
+  expect(await files.save(edit, true, vi.fn())).toBe("Saved.stitchos");
+  expect(invoke).toHaveBeenLastCalledWith("release_project", {
+    id: "recovered",
+    retire: false,
+    discard: true,
+  });
+  files.observe(undone, true, vi.fn());
+  await vi.runAllTimersAsync();
+  expect(revisions()).toEqual([1, 0]);
 });

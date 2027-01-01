@@ -10,6 +10,8 @@ Checks for Satin underlay and every earlier step are in the [verification log](h
 
 ## Scope implemented
 
+- A recovered copy is no longer overwritten by autosave before the first edit, so its original stitches and the warning about them survive another restart. See [verification](#recovery-copies-kept-until-an-edit) and decision 050.
+
 - Files whose saved stitches differ from the current engine now open with regenerated stitches and a warning instead of being refused. Damaged files are still refused. See [verification](#opening-files-with-changed-stitches) and decision 050.
 
 - A correction after Satin underlay stops Edge run from sewing stitches too short for DST, and lets the anchor holding a closed Running seam be moved. See [verification](#short-underlay-stitch-and-seam-correction) and decision 049.
@@ -98,6 +100,15 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 ## Automated tests on GitHub
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
+
+## Recovery copies kept until an edit
+
+Run on 2027-01-01 on Linux, not on Windows.
+
+- A viewer test opens a recovery copy with changed stitches and waits longer than the autosave delay. Before the correction the copy was written without an edit. Now nothing is written until an edit, which is then autosaved. The warning says that the copy stays unchanged until you edit or save.
+- Queue tests cover an edit undone before its autosave, Undo after and during the first autosave, and Undo after a save removed the copy.
+- All 160 frontend tests, TypeScript, ESLint and Prettier passed. Python and Rust code is unchanged, and those suites were not rerun locally.
+- **Not checked:** the Windows desktop app and the desktop scripts.
 
 ## Opening files with changed stitches
 

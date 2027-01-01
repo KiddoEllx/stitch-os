@@ -2391,3 +2391,39 @@ it("warns when opening regenerated the stitches, until dismissed or saved", asyn
   fireEvent.click(button("Save"));
   await waitFor(() => expect(screen.queryByText(text)).toBeNull());
 });
+
+it("keeps the original stitches of a recovered copy until an edit", async () => {
+  mockSurface();
+  vi.stubGlobal("Path2D", class {});
+  const base = layered();
+  base.replay.savedStitches = 1234;
+  vi.mocked(load)
+    .mockReset()
+    .mockResolvedValueOnce({
+      ...base,
+      input: { id: "copy", recover: true },
+    });
+  const writes = () =>
+    vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "write_project");
+  render(<Viewer initial={{ id: "copy", recover: true }} />);
+  expect(
+    await screen.findByText(/1,?234 saved.*unchanged until you edit or save/),
+  ).toBeVisible();
+  expect(screen.getByText("Unsaved")).toBeVisible();
+  // Longer than the autosave delay.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1400)));
+  expect(writes()).toEqual([]);
+
+  const next = layered(base.replay.revision + 1);
+  vi.mocked(load).mockResolvedValueOnce(next);
+  tab("Layers");
+  fireEvent.click(viewButton("Both"));
+  fireEvent.click(screen.getByText("New layer"));
+  await screen.findByLabelText("Undo Create layer");
+  await waitFor(() => expect(writes()).toHaveLength(1), { timeout: 2500 });
+  expect(writes()[0]).toEqual([
+    "write_project",
+    next.snapshot,
+    { headers: { "x-document": "copy", "x-mode": "auto" } },
+  ]);
+});
