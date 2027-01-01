@@ -4,6 +4,63 @@ Checks recorded as each step was finished, newest first. They describe the code 
 
 Paths under `.tools/` are local evidence on the development machine. Git ignores that directory, so they cannot be opened from a clone.
 
+## Fill underlay coverage warning
+
+Run on 2027-01-01 on Linux with Python 3.13, not on Windows.
+
+- A 20 × 10 mm body with an arm 2, 2.5 or 3 mm wide got no Fill underlay in the arm and no warning. It now gets UNDERLAY_PARTIAL. Edge run + Fill in either order, or 1 mm rows on the 2 mm arm, gives no warning.
+- **Stitches are unchanged.** 150 random blobs and arms with None and four layer orders gave 750 identical plans and DST files before and after.
+- An independent grid search for the distance inside the area agreed on all 479 random combs and blobs, 14 of them too close to the limit to judge. Of 1,500 ordinary rectangles, thin rectangles, ellipses, blobs and triangles with Fill, two thin rectangles were reported.
+- GEOS 3.13 can return an invalid buffer for several touching paths at once, which caused a false warning. Each path is now buffered separately, and a test covers it.
+- All 680 Python tests and Ruff passed. The new tests fail when the gap rule, the separate buffers or the other layers are left out. Frontend and Rust code is unchanged, and those suites were not rerun.
+- **Limitations:** the check adds 5–55% to generation with Fill underlay, most with many holes or islands. See the [timings](../TATAMI_FILL_ENGINE.md#cost-of-underlay). Short arms ending within one row spacing of a row are not reported. Satin is unchanged, including underlay turns under 0.15 mm that can block DST export.
+- **Not checked:** the Windows desktop app, a real machine and fabric.
+
+## Tatami underlay verification
+
+Run on 2027-01-01 on Linux with Python 3.11.18, not on Windows, on branch `feat/tatami-underlay`.
+
+- **Nothing changed with None.** The previous and the new code generated 150 random Satin columns with every underlay choice, 150 random fills with None and the three built-in examples. All 603 hashes of plan and DST matched, with and without ties. The solid and hole reference files stay at 692 and 728 bytes.
+- [Engine tests](../../backend/tests/tatami_fill/test_underlay.py) cover a solid rectangle, a hole, two regions, 45° and very small shapes: containment, order, stitch limits and repeatability. [Workspace tests](../../backend/tests/test_fill_underlay.py) cover save and reopen, undo, recovery sources, DST against pyembroidery, each value, invalid values, ties, compensation and damaged plans.
+- **The hole example gains no trims.** It has 4 with every choice. Jumps rise from 13 to 16 with Edge run or Fill and to 18 with both. One of them leads from the unchanged start to the underlay. Other settings can add trims: 2 mm rows with both layers need 6.
+- **Limits:** a fill with 192 slots has 142,388 commands without underlay. With Edge run it exceeds 150,000 and is refused with the existing message. A 99,750-stitch fill is refused when its underlay passes the 100,000 generator limit. The last plan stays in both cases.
+- **Speed:** no slowdown with None. See the [timings](../TATAMI_FILL_ENGINE.md#cost-of-underlay), which also give the cost with underlay on.
+- The real interface ran in Chromium with a simulated desktop bridge and the real backend: choose Edge run + Fill, refuse 0, change the spacing, Undo, Redo, recover the autosaved copy, save, reopen and export. The saved DST matched a fresh export. Screenshots and files are in `.tools/underlay-ui/` of that Linux session, not on the Windows development machine.
+- The sew-out script wrote 603 Satin and 1,326 fill stitches without warnings, and pyembroidery read the same numbers.
+- All 676 Python tests passed, with pip check and Ruff. All 167 frontend tests passed, with ESLint, Prettier, TypeScript and the Vite build.
+- Rust code is unchanged. cargo fmt, check and Clippy passed locally for the `x86_64-pc-windows-gnu` target. `cargo test` was not run locally. It passed on Windows in the Tests workflow for `81ffa51`.
+- **Not run:** `.\tests\phase02.ps1 -NativeOnly`, because the Windows computer could not be reached from that session. Its underlay part uses a Satin column, so it covers the shared code but not the Tatami choices. Save dialogs, recovery files and export have therefore not been checked in the real desktop app with Tatami underlay.
+- **Not checked:** fabric, a real machine and whether the starting values are suitable.
+- **Limitations:** a file written outside the app with Center run or Zigzag on a fill, or with underlay stitches longer than 4 mm, is refused when opened. Earlier builds ignored those settings. The app never offered them. Thousands of holes, or of gaps in one row, make underlay slow, although generating the top rows of the same shape takes longer.
+- **Corrections after review:** the plan now starts at the first top stitch, as without underlay. Before, underlay moved the DST grid, and a fill with a very sharp tip could stop or start being exportable. In 1,199 random fills the outcome was the same with and without underlay. A connector too short to sew no longer drops the whole Fill layer, rows too short to sew no longer use the stitch limit, and a geometry failure in underlay skips that layer instead of failing the fill.
+
+## Recovery copies kept until an edit
+
+Run on 2027-01-01 on Linux, not on Windows.
+
+- A viewer test opens a recovery copy with changed stitches and waits longer than the autosave delay. Before the correction the copy was written without an edit. Now nothing is written until an edit, which is then autosaved. The warning says that the copy stays unchanged until you edit or save.
+- Queue tests cover an edit undone before its autosave, Undo after and during the first autosave, Undo after that autosave failed, and Undo after a save removed the copy.
+- All 161 frontend tests, TypeScript, ESLint and Prettier passed. Python and Rust code is unchanged, and those suites were not rerun locally.
+- **Not checked:** the Windows desktop app and the desktop scripts.
+
+## Opening files with changed stitches
+
+Run on 2027-01-01 on Linux, not on Windows.
+
+- The 243 files saved by the code before the Edge run correction were opened again. The 219 unchanged ones show no warning and save to identical bytes. The 24 that were refused now open with a warning, export to DST, and reopen without a warning after saving.
+- New tests cover the warning, saving and export after it, and refusal of damaged plans. The Python and Rust limits and file format are unchanged.
+- The real interface was opened in Chromium with a simulated desktop bridge and a response from the real backend. The warning fits at 1280 × 800 and 850 × 640, and opening wrote nothing.
+- **Not checked:** the Windows desktop app itself, and recovery copies with changed stitches beyond the shared code path.
+
+## Short underlay stitch and seam correction
+
+Run on 2027-01-01 on Linux with Python 3.13, not on Windows.
+
+- Random curved and bent columns with Edge run or Center run, old and new code on the same input: 148 of 886 could not be exported before and none afterwards. Three layers that sewed before are now skipped with a warning.
+- 243 files were saved by the previous code and opened by the new code: 240 random Satin columns covering None and each underlay choice except Custom layers, and the three built-in examples. All 219 that could be exported before reopened and saved to identical bytes. The other 24 could not be exported and were refused when opened.
+- All 595 Python tests and Ruff passed. Twelve of the new test cases fail on the previous code.
+- **Limitations:** files holding an Edge run or Center run stitch under 0.15 mm were refused by this correction. They now open with a [warning](#opening-files-with-changed-stitches). Not checked: Windows desktop scripts, frontend and Rust suites locally, and fabric.
+
 ## Satin underlay verification
 
 Run on 2026-12-31 and 2027-01-01 (UTC+01:00) on Windows 10 (build 19045), on branch `feat/satin-underlay`.

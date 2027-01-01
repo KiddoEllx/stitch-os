@@ -1,7 +1,7 @@
 # Windows only. Draw original local fixtures and run the editor in a fresh profile.
-param([switch]$Portable,[switch]$Transform,[switch]$Enhance,[switch]$Noise,[switch]$Background,[switch]$Quantize,[switch]$Separate)
+param([switch]$Portable,[switch]$Transform,[switch]$Enhance,[switch]$Noise,[switch]$Background,[switch]$Quantize,[switch]$Separate,[switch]$Combined,[string]$Versions)
 $ErrorActionPreference = 'Stop'
-if ([int]$Transform.IsPresent + [int]$Enhance.IsPresent + [int]$Noise.IsPresent + [int]$Background.IsPresent + [int]$Quantize.IsPresent + [int]$Separate.IsPresent -gt 1) { throw 'Run -Transform, -Enhance, -Noise, -Background, -Quantize and -Separate separately.' }
+if ([int]$Transform.IsPresent + [int]$Enhance.IsPresent + [int]$Noise.IsPresent + [int]$Background.IsPresent + [int]$Quantize.IsPresent + [int]$Separate.IsPresent + [int]$Combined.IsPresent -gt 1) { throw 'Run -Transform, -Enhance, -Noise, -Background, -Quantize, -Separate and -Combined separately.' }
 $palette = $Quantize -or $Separate
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
@@ -88,10 +88,57 @@ try {
         }
         [IO.File]::WriteAllBytes("$dir\broken.png",$jpeg[0..100])
     } finally { $stream.Dispose(); $g.Dispose(); $portrait.Dispose() }
+    if ($Combined) {
+        # A scan with a dark border, three colors, a thin line and isolated specks.
+        $scan = [Drawing.Bitmap]::new(2000,1200)
+        $g = [Drawing.Graphics]::FromImage($scan)
+        $cream = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(244,239,226))
+        $teal = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(29,211,187))
+        $orange = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(255,108,70))
+        $stream = [IO.MemoryStream]::new()
+        try {
+            $g.Clear([Drawing.Color]::DimGray)
+            $g.FillRectangle($cream,150,80,1850,1120)
+            $g.FillRectangle($teal,500,400,1000,500)
+            $g.FillRectangle([Drawing.Brushes]::Navy,250,500,150,300)
+            $g.FillEllipse($orange,1590,520,260,260)
+            $g.FillRectangle([Drawing.Brushes]::Navy,500,650,1000,3)
+            $random = [Random]::new(310)
+            for ($i=0;$i -lt 10000;$i++) {
+                $color = if ($i % 2) { [Drawing.Color]::White } else { [Drawing.Color]::Black }
+                $scan.SetPixel($random.Next(2000),$random.Next(1200),$color)
+            }
+            # Store it turned, so orientation 6 restores 2000 x 1200.
+            $scan.RotateFlip([Drawing.RotateFlipType]::Rotate270FlipNone)
+            $scan.Save($stream,[Drawing.Imaging.ImageFormat]::Jpeg)
+            $bytes = $stream.ToArray()
+            [IO.File]::WriteAllBytes("$dir\combined.jpg",($bytes[0..1] + $exif + $bytes[2..($bytes.Length-1)]))
+            $limit = [Drawing.Bitmap]::new($scan,2048,4096)
+            try {
+                for ($i=0;$i -lt 100000;$i++) {
+                    $limit.SetPixel($random.Next(2048),$random.Next(4096),[Drawing.Color]::White)
+                }
+                $limit.Save("$dir\limit.jpg",[Drawing.Imaging.ImageFormat]::Jpeg)
+            } finally { $limit.Dispose() }
+        } finally { $stream.Dispose(); $orange.Dispose(); $teal.Dispose(); $cream.Dispose(); $g.Dispose(); $scan.Dispose() }
+    }
     $oversized = [IO.File]::Open("$dir\oversized.png",'CreateNew','Write','None')
     try { $oversized.SetLength(8MB + 1) } finally { $oversized.Dispose() }
 
     & .\tests\desktop.ps1 -Evidence $dir -Audit reference -Viewer
+    if ($Combined) {
+        $hash = (Get-FileHash -LiteralPath "$dir\combined.jpg").Hash
+        & .\tests\desktop.ps1 -Evidence $dir -Audit combined -Viewer
+        if ((Get-FileHash -LiteralPath "$dir\combined.jpg").Hash -ne $hash) { throw 'Original image changed' }
+        # The project must carry the image on its own after the restart.
+        Rename-Item -LiteralPath "$dir\combined.jpg" -NewName original.jpg
+        & .\tests\desktop.ps1 -Evidence $dir -Audit combinedrecover -Viewer
+        & .\tests\desktop.ps1 -Evidence $dir -Audit combinedlimit -Viewer
+    }
+    if ($Versions) {
+        foreach ($n in 1..9) { Copy-Item -LiteralPath (Join-Path $Versions "v$n.stitchos") -Destination $dir }
+        & .\tests\desktop.ps1 -Evidence $dir -Audit versions -Viewer
+    }
     if ($palette) {
         $stage = if ($Separate) { 'separate' } else { 'quantize' }
         & .\tests\desktop.ps1 -Evidence $dir -Audit $stage -Viewer
@@ -138,6 +185,10 @@ try {
         # New blank designs tie in (5, 0) and off (195, 200) around the eight pitch stitches.
         & .\.venv\Scripts\python.exe -c "from tests.test_phase01 import raw_records,pe; from pathlib import Path; import sys; r=raw_records(Path(sys.argv[1]).read_bytes()); print(r); assert r==[(x,0,pe.STITCH) for x in [5,0,*range(25,201,25),195,200]]+[(200,0,pe.END)]" "$dir\visible.dst"
         if ($LASTEXITCODE) { throw 'Unexpected DST movements' }
+        if ($Combined) {
+            & .\.venv\Scripts\python.exe -m benchmarks.phase03 $dir
+            if ($LASTEXITCODE) { throw 'Combined DST mismatch' }
+        }
         if ($Enhance) {
             & .\.venv\Scripts\python.exe -c "from tests.test_phase01 import raw_records; from pathlib import Path; import sys; d=Path(sys.argv[1]); baseline=raw_records((d/'visible.dst').read_bytes()); assert all(raw_records((d/name).read_bytes())==baseline for name in ['enhanced.dst','restored-enhanced.dst']); print('Enhanced JPEG matched before and after restart.')" $dir
             if ($LASTEXITCODE) { throw 'Enhanced DST mismatch' }

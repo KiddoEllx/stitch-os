@@ -301,3 +301,13 @@ Fill underlay centers one sparse grid on each area, so an arm narrower than the 
 Measure from everything sewn in the region rather than from the Fill rows alone, because Edge run supports such an arm. Measure inside the area, because a row in a neighboring arm does not support this one. Growing the sewn paths in steps of at most two insets never crosses a gap. At most eight steps are used, so with an inset below one sixteenth of the row spacing a very narrow gap can still be crossed.
 
 One row spacing and 1 mm² are geometric limits, not fabric results. Reuse UNDERLAY_PARTIAL, which the Properties panel already shows.
+
+## 054 · Phase 03 review and the palette defect
+
+Hold Phase 04 until color quantization keeps clearly different colors apart. Tracing would start from the color areas, so two shapes in one color cannot be separated later. The [report](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors) has the steps and measurements.
+
+Record the defect instead of fixing it in the review. The code follows decision 043, so the rule itself has to change. Files hold the color limit and hidden RGB values but no palette. A new rule would change saved version 7 to 9 projects and could show hidden colors again. That needs its own step with a decision on compatibility.
+
+Keep the combined scenario as `reference.ps1 -Combined`, because the single steps never use all image edits on one image. It hides the color nearest to orange and does not require orange itself, so it passes with the defect. A correction should tighten that check.
+
+Take older files from a local folder through `-Versions` and do not commit them in this review. They total about 1.3 MB, and choosing small ones is separate work.

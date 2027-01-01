@@ -51,6 +51,8 @@ The roadmap describes intended work. Completion and verification are recorded in
 | 3.8 | [Non-destructive color separation](STITCH_VISUALIZATION.md#color-separation) · per-color visibility and temporary Solo for the quantized reference · complete |
 | 3.9 | [Non-destructive thin color cleanup](STITCH_VISUALIZATION.md#minimum-color-width) · optional minimum color width of 3, 5 or 7 source pixels after quantization · complete |
 
+The [Phase 03 review](PHASE_03_E2E_REPORT.md) found every step working as documented, but **not ready for Phase 04**. Step 3.7 can give different shapes the same color. Phase 04 waits for a correction that needs its own authorization.
+
 ## Brought forward from Phase 06
 
 | Scope | State |
