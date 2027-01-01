@@ -8,6 +8,7 @@ from app.domain.design import EmbroideryDesign, EmbroideryObject
 from app.domain.geometry import (
     LineSegment,
     ManualStitchPath,
+    Path,
     Point2D,
     Polyline,
     SatinColumn,
@@ -22,8 +23,8 @@ from app.domain.parameters import (
 )
 from app.engines.plan_review import EditSource
 from app.engines.satin_stitch import prepare
-from app.geometry import Affine, reverse_path
-from app.geometry.primitives import axis
+from app.geometry import Affine, PathMeasure, reverse_path
+from app.geometry.primitives import axis, distance
 from app.properties import NONE
 
 
@@ -87,6 +88,38 @@ def _new_path(edit: PathEdit, target: DrawingTarget, number: int) -> EmbroideryO
     raise ValueError("Choose Manual Stitch or draw both Satin rails.")
 
 
+def _anchors(path: Path) -> tuple[Point2D, ...]:
+    if isinstance(path, Polyline):
+        return path.points
+    starts = tuple(s.start for s in path.segments)
+    return starts if path.closed else (*starts, path.segments[-1].end)
+
+
+def _moved_hints(
+    obj: EmbroideryObject, old: Path, new: Path
+) -> tuple[Point2D | None, Point2D | None]:
+    """Keep sewing starts valid on an edited path. A start on an anchor follows it."""
+    if obj.entry is None and obj.exit is None:
+        return None, None
+    if old.closed != new.closed:
+        # Ends of an open path and the seam of a closed one do not correspond.
+        return None, None
+    anchors = _anchors(new)
+    if not new.closed:
+        return obj.entry and anchors[0], obj.exit and anchors[-1]
+    # Both hints of a closed path mark the same seam.
+    seam = obj.entry or obj.exit
+    assert seam is not None
+    before = _anchors(old)
+    index = next((i for i, p in enumerate(before) if p.coincides(seam)), None)
+    if index is not None and len(anchors) == len(before):
+        seam = anchors[index]
+    elif not PathMeasure(new).closest(seam).point.coincides(seam):
+        # The anchor was deleted or the outline redrawn.
+        seam = min(anchors, key=lambda p: distance(p, seam))
+    return obj.entry and seam, obj.exit and seam
+
+
 def _replace_path(obj: EmbroideryObject, edit: PathEdit) -> EmbroideryObject:
     path = edit.path
     old = obj.geometry
@@ -118,7 +151,10 @@ def _replace_path(obj: EmbroideryObject, edit: PathEdit) -> EmbroideryObject:
         obj.parameters, (RunningStitchParameters, TripleRunningParameters)
     ) and isinstance(old, (Polyline, VectorPath)):
         if isinstance(path, VectorPath):
-            return obj.model_copy(update={"source_geometry": path})
+            entry, leave = _moved_hints(obj, old, path)
+            return obj.model_copy(
+                update={"source_geometry": path, "entry": entry, "exit": leave}
+            )
         if path == "reverse" and not old.closed:
             return obj.model_copy(
                 update={

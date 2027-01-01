@@ -40,6 +40,8 @@ CHORD_TOLERANCE_MM = 0.05
 MINIMUM_ROOM_MM = 0.1
 PREFERRED_MINIMUM_MM = 0.3
 MAXIMUM_BENDS = 8
+# Shorter stitches can round to a single 0.1 mm DST position on both axes.
+MINIMUM_STITCH_MM = 0.15
 _PRECISION_MM = 1e-7
 
 NAMES = {
@@ -249,6 +251,22 @@ class Builder:
 
     def _run(self, points: list[Point2D]) -> list[Point2D]:
         """Follow a lane with the running engine's arc spacing and corner anchors."""
+        needles = self._follow(points)
+        if not _short(needles):
+            return needles
+        # Tiny lane steps can turn sharply and become mandatory corners. Merge them only
+        # here, so that lanes without this defect keep the plans in saved files. A corner
+        # may fit only when approached from one of the two directions.
+        for lane in (_merge(points), _merge(points[::-1])[::-1]):
+            try:
+                needles = self._follow(lane)
+            except Failure:
+                continue
+            if not _short(needles):
+                return needles
+        raise self._skip("It cannot follow this column without stitches too short to sew")
+
+    def _follow(self, points: list[Point2D]) -> list[Point2D]:
         kept = points[:1]
         for p in points[1:]:
             if not p.coincides(kept[-1]):
@@ -340,6 +358,21 @@ class Builder:
 
         a, b = (previous.along, previous.last), (layer.along, layer.first)
         return route(self.place.across, a, b, self.limit, clear, self._blocked)
+
+
+def _short(needles: list[Point2D]) -> bool:
+    return any(distance(a, b) < MINIMUM_STITCH_MM for a, b in pairwise(needles))
+
+
+def _merge(points: list[Point2D]) -> list[Point2D]:
+    """Drop lane points closer than one usable stitch. Both ends stay in place."""
+    kept = points[:1]
+    for p in points[1:-1]:
+        if distance(p, kept[-1]) >= MINIMUM_STITCH_MM:
+            kept.append(p)
+    while len(kept) > 1 and distance(kept[-1], points[-1]) < MINIMUM_STITCH_MM:
+        kept.pop()
+    return [*kept, points[-1]]
 
 
 def _divide(a: Point2D, b: Point2D, limit: float) -> list[Point2D]:

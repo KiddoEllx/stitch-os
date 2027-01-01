@@ -218,6 +218,15 @@ def test_satin_file_saved_before_insets_is_unchanged() -> None:
         open_workspace(data.replace(marker, marker + b',"inset_mm":null'))
 
 
+def test_exportable_edge_run_file_is_unchanged() -> None:
+    # Written before tiny Edge run stitches were merged. Its lanes never had any.
+    data = (Path(__file__).parent / "satin_edge_run.stitchos").read_bytes()
+    view = open_workspace(data)
+    assert "UNDERLAY" in roles(view)
+    assert save(view) == data
+    assert encode(view).data
+
+
 def test_transport_keeps_the_last_plan(tmp_path: Path) -> None:
     token = secrets.token_urlsafe()
     config = Settings.from_environment(token).model_copy(update={"database": tmp_path / "db"})
