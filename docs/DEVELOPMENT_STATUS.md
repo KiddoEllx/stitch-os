@@ -106,8 +106,8 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 Run on 2027-01-01 on Linux, not on Windows.
 
 - A viewer test opens a recovery copy with changed stitches and waits longer than the autosave delay. Before the correction the copy was written without an edit. Now nothing is written until an edit, which is then autosaved. The warning says that the copy stays unchanged until you edit or save.
-- Queue tests cover an edit undone before its autosave, Undo after and during the first autosave, and Undo after a save removed the copy.
-- All 160 frontend tests, TypeScript, ESLint and Prettier passed. Python and Rust code is unchanged, and those suites were not rerun locally.
+- Queue tests cover an edit undone before its autosave, Undo after and during the first autosave, Undo after that autosave failed, and Undo after a save removed the copy.
+- All 161 frontend tests, TypeScript, ESLint and Prettier passed. Python and Rust code is unchanged, and those suites were not rerun locally.
 - **Not checked:** the Windows desktop app and the desktop scripts.
 
 ## Opening files with changed stitches

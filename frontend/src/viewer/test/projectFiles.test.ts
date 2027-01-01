@@ -217,6 +217,26 @@ it("writes Undo when it arrives during the first autosave of a recovered copy", 
   expect(revisions()).toEqual([1, 0]);
 });
 
+it("keeps the recovered copy when Undo follows a failed first autosave", async () => {
+  const { files, open, edit, undone } = recovery();
+  const error = vi.fn();
+  let fail!: (reason: string) => void;
+  vi.mocked(invoke).mockReturnValueOnce(
+    new Promise<void>((_, reject) => {
+      fail = reject;
+    }),
+  );
+  files.observe(open, true, error);
+  files.observe(edit, true, error);
+  await vi.advanceTimersByTimeAsync(1200);
+  files.observe(undone, true, error);
+  await vi.advanceTimersByTimeAsync(1200);
+  fail("Disk full");
+  await vi.runAllTimersAsync();
+  expect(error).toHaveBeenCalledWith("Autosave failed. Disk full");
+  expect(revisions()).toEqual([1]);
+});
+
 it("protects the recovered state again after saving removed its copy", async () => {
   const { files, open, edit, undone } = recovery();
   files.observe(open, true, vi.fn());

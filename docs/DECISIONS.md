@@ -262,7 +262,7 @@ Everything else still fails closed: invalid JSON, missing or unknown fields, uns
 
 The comparison cannot tell an engine change from edited or damaged coordinates inside a well-formed plan. Both are replaced by stitches generated from the design. A design that the current engine cannot generate at all is still refused with the engine's reason.
 
-A recovered document is always unsaved, so autosave used to replace its copy with the regenerated stitches within 1.2 seconds, without any edit. The next recovery then showed no warning. The copy already holds the same design, so the document queue now leaves it alone until the document moves to another history state. From the first autosave on, every state is written again, including an Undo back to the recovered one. This applies to all recovered copies, because rewriting an unchanged one protects nothing.
+A recovered document is always unsaved, so autosave used to replace its copy with the regenerated stitches within 1.2 seconds, without any edit. The next recovery then showed no warning. The copy already holds the same design, so the document queue now leaves it alone until the document moves to another history state. From the first successful autosave on, every state is written again, including an Undo back to the recovered one. This applies to all recovered copies, because rewriting an unchanged one protects nothing.
 
 ## 051 · Repository layout and license
 

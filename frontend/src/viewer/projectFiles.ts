@@ -103,15 +103,6 @@ export class ProjectFiles {
       }
       return;
     }
-    // Writing it again would replace stitches from another version with the
-    // regenerated ones, and the next recovery could no longer report them.
-    if (
-      this.recovered &&
-      data.history?.entries[data.history.cursor] === this.recovered
-    ) {
-      this.first = undefined;
-      return;
-    }
     this.first ??= Date.now();
     this.timer = window.setTimeout(
       () => {
@@ -119,10 +110,18 @@ export class ProjectFiles {
         const bytes = snapshot(data);
         void this.enqueue(async () => {
           if (this.closed || this.latest !== data) return;
+          // Writing the recovered state again would replace stitches from
+          // another version with the regenerated ones. Decide here, once any
+          // earlier write has either replaced the copy or failed.
+          if (
+            this.recovered &&
+            data.history?.entries[data.history.cursor] === this.recovered
+          )
+            return;
           // Set before awaiting I/O: Undo may queue cleanup during the write.
           this.referenceDraft ||= !!(data.embedded || data.savedReference);
-          this.recovered = undefined;
           await this.write(bytes, "auto", data.embedded);
+          this.recovered = undefined;
         }).catch((reason) => {
           if (!this.closed) error(`Autosave failed. ${String(reason)}`);
         });
