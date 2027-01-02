@@ -2,7 +2,7 @@
 
 **Phase 04 — Smart Vectorization**
 
-**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. The correction for soft edges passed it too. **A correction for tiny holes is complete in software and has not been run on Windows.**
+**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. The correction for soft edges passed it too. The operator reported that the correction for tiny holes passed it as well.
 
 Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami underlay were brought forward from Phase 06.
 
@@ -119,7 +119,9 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 ## Step 4.1 correction for tiny holes
 
-Checked on 2027-01-02 in a Linux container, with the same replacement for the Tauri window as [below](#step-41-verification). **The extended `.\tests\reference.ps1 -Trace` has not been run on Windows.**
+**On Windows**, the operator reported that the extended `.\tests\reference.ps1 -Trace` passed on this correction. Its output was not attached to this record.
+
+**In a Linux container**, the results below were measured on 2027-01-02, with the same replacement for the Tauri window as [below](#step-41-verification).
 
 | Check | Result |
 | --- | --- |
@@ -134,7 +136,7 @@ One image review read the full code diff and found no defect in the product. It 
 
 Final checks: 680 Python, 187 frontend and 56 Rust tests passed. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
 
-Not checked: Windows, the real logo below with this correction, and whether such holes really close in sewing.
+Not checked: the real logo below with this correction, and whether such holes really close in sewing.
 
 ## Step 4.1 correction for soft edges
 
@@ -215,7 +217,7 @@ Not checked: speed on Windows, a release build, real photographs and scans, and 
 
 ## Next planned work
 
-Run `.\tests\reference.ps1 -Trace` on Windows for the tiny hole correction. Close STITCH OS first, keep Windows unlocked and leave the mouse and keyboard alone. Then trace the 600 px logo again at 0.5 mm² and 0.15 mm. Five holes and one filled hole are expected. Check which letters are joined.
+Trace the 600 px logo again at 0.5 mm² and 0.15 mm in the Windows app. Five holes and one filled hole are expected. Check which letters are joined.
 
 The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is the proposed Step 4.2, which creates editable objects from the preview. It is not authorized yet.
 
