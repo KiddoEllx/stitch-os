@@ -2,7 +2,7 @@
 
 **Phase 04 — Smart Vectorization**
 
-**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. **A correction for soft edges is complete in software and has not been run on Windows.**
+**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. The correction for soft edges passed it too.
 
 Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami underlay were brought forward from Phase 06.
 
@@ -117,7 +117,9 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 ## Step 4.1 correction for soft edges
 
-Checked on 2027-01-02 in a Linux container, with the same replacement for the Tauri window as [below](#step-41-verification). **The extended `.\tests\reference.ps1 -Trace` has not been run on Windows.**
+**On Windows**, the operator ran the extended `.\tests\reference.ps1 -Trace` on this correction. Both stages passed with clean shutdowns. This covers soft edges drawn by GDI+ in the real app.
+
+**In a Linux container**, the numbers below were measured on 2027-01-02, with the same replacement for the Tauri window as [below](#step-41-verification).
 
 | Check | Result |
 | --- | --- |
@@ -133,7 +135,7 @@ One image review read the full diff and found no defect in the product. It found
 
 Final checks: 680 Python, 187 frontend and 54 Rust tests passed. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
 
-Not checked: Windows, the two real logos with this correction, and lines near one pixel in real artwork.
+Not checked: the two real logos with this correction, and lines near one pixel in real artwork.
 
 ## Step 4.1 verification
 
@@ -192,7 +194,7 @@ Not checked: speed on Windows, a release build, real photographs and scans, and 
 
 ## Next planned work
 
-Run `.\tests\reference.ps1 -Trace` on Windows for the soft edge correction. Close STITCH OS first, keep Windows unlocked and leave the mouse and keyboard alone. Then trace the 600 px logo again at 0.15 mm.
+Trace the 600 px logo again at 0.15 mm in the Windows app, to see what the soft edge correction changes on real artwork.
 
 The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is the proposed Step 4.2, which creates editable objects from the preview. It is not authorized yet.
 
