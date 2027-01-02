@@ -51,7 +51,7 @@ The roadmap describes intended work. Completion and verification are recorded in
 | 3.8 | [Non-destructive color separation](STITCH_VISUALIZATION.md#color-separation) · per-color visibility and temporary Solo for the quantized reference · complete |
 | 3.9 | [Non-destructive thin color cleanup](STITCH_VISUALIZATION.md#minimum-color-width) · optional minimum color width of 3, 5 or 7 source pixels after quantization · complete |
 
-The [Phase 03 review](PHASE_03_E2E_REPORT.md) found every step working as documented, but **not ready for Phase 04**. Step 3.7 can give different shapes the same color. Phase 04 waits for a correction that needs its own authorization.
+The [Phase 03 review](PHASE_03_E2E_REPORT.md) found every step working as documented, except that Step 3.7 could give different shapes the same color. That is corrected, and Phase 03 is complete and **ready for Phase 04** development. Phase 04 needs its own authorization.
 
 ## Brought forward from Phase 06
 
@@ -68,7 +68,7 @@ Phase numbers are names and stay fixed, because other records cite them. The **e
 
 | Order | Work | Result for the user | Gate before moving on |
 | ---: | --- | --- | --- |
-| 1 | Correct [P3-1](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors) | Different colors stay different | Phase 03 report says "Ready for Phase 04" and the owner's own images look right |
+| 1 | Correct [P3-1](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors) | Different colors stay different | Phase 03 report says "Ready for Phase 04" and the owner's own images look right · passed on 2 January 2027 |
 | 2 | Phase 04 · Smart Vectorization | A logo image or SVG becomes editable shapes | Four test designs traced, phase review passed |
 | 3 | Step 15.1 · Test installer | The app runs without developer tools | Installs, opens and exports on a second Windows computer |
 | 4 | Step 5.1 · First sew-out | Real evidence for the stitches | Results recorded, severe faults corrected and sewn again |
