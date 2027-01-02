@@ -4,7 +4,7 @@
 
 **Step 3.9 — Non-destructive thin color cleanup**, followed by **Satin underlay** and **Tatami underlay**, brought forward from Phase 06
 
-**[Phase 03 review](PHASE_03_E2E_REPORT.md)** held Phase 04 because of one color quantization defect. **That defect is now fixed.** Phase 04 is not authorized yet.
+**[Phase 03 review](PHASE_03_E2E_REPORT.md): ready for Phase 04** for software development. The color quantization defect that held it is fixed. Phase 04 is not authorized yet.
 
 **Application version 0.1.0**
 
@@ -126,7 +126,8 @@ Run on 2027-01-01 and 2027-01-02 on Windows 10 (build 19045), on branch `review/
 - **The upgrade can show hidden colors again**, as the panel warns. The version 8 project has one hidden color. After the upgrade it looks exactly like the version 7 project, which has none.
 - The pixel hash in `imageEdit.mjs` now always reads on the CPU. Chromium can move a canvas from the GPU after several reads, which changed 17 of 4.7 million bytes by one level and made equal images look different. Only the test was affected.
 - **Limitations:** a limit below the number of different colors still merges some. At high limits a noisy flat area can still split into shades, for example 11 at a limit of 32 in the unfiltered scan, with 84% in the largest. Older builds refuse version 10 files.
-- **Not checked:** real photos and scans, Windows 11 and a release build. `-Quantize` and `-Separate` were not repeated on 2027-01-02, because the application code had not changed since they passed.
+- **The owner confirmed on 2027-01-02 that their own images look right** with limited colors. The images and limits they used were not recorded.
+- **Not checked:** Windows 11 and a release build. No automated check uses real photos or scans. `-Quantize` and `-Separate` were not repeated on 2027-01-02, because the application code had not changed since they passed.
 
 ## Phase 03 review verification
 
@@ -165,6 +166,6 @@ Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The 
 
 ## Next planned work
 
-Stop after the color correction. The defect that held Phase 04 is fixed, but Phase 04 is not authorized yet.
+Phase 03 is complete. The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is Phase 04, starting with the proposed Step 4.1. It is not authorized yet.
 
 Try a Tatami underlay in the Windows app before relying on it there. A sew-out of the [columns](SATIN_STITCH_ENGINE.md#underlay) and [fills](TATAMI_FILL_ENGINE.md#underlay) is needed before the starting values can be trusted. Further work awaits separate authorization.
