@@ -2,7 +2,7 @@
 
 **Phase 04 — Smart Vectorization**
 
-**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. The correction for soft edges passed it too.
+**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. The correction for soft edges passed it too. The operator reported that the correction for tiny holes passed it as well.
 
 Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami underlay were brought forward from Phase 06.
 
@@ -11,6 +11,8 @@ Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami
 Checks for every earlier step are in the [verification log](history/VERIFICATION_LOG.md).
 
 ## Scope implemented
+
+- A second correction to Step 4.1 fills see-through holes below 0.1 mm² in [traces](STITCH_VISUALIZATION.md#trace-color), so that stray pixels do not become holes of later objects. A smallest area of 0 keeps the trace exact. Colors, appearance, saved projects, plans and DST did not change. See [verification](#step-41-correction-for-tiny-holes) and decision 058.
 
 - A correction to Step 4.1 leaves pixels below half opacity out of [traces](STITCH_VISUALIZATION.md#trace-color). Logos with soft edges on a transparent background no longer come out too large. Colors, appearance, saved projects, plans and DST did not change. See [verification](#step-41-correction-for-soft-edges) and decision 057.
 
@@ -115,6 +117,27 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
+## Step 4.1 correction for tiny holes
+
+**On Windows**, the operator reported that the extended `.\tests\reference.ps1 -Trace` passed on this correction. Its output was not attached to this record.
+
+**In a Linux container**, the results below were measured on 2027-01-02, with the same replacement for the Tauri window as [below](#step-41-verification).
+
+| Check | Result |
+| --- | --- |
+| Letters and digits of four fonts at four sizes, 600 px at 100 mm | All six false holes filled. No real opening lost, the smallest had 0.28 mm² |
+| Last pixel of a narrowing gap | Filled. With a smallest area of 0 it stays and the trace is exact |
+| Holes that must stay | Another solid color or an island inside, the edge of the crop, 0.1 mm² or more |
+| Slanted gap of one pixel between two areas | Stays open, the areas do not join |
+| Desktop scenario | All 19 recorded checks passed |
+| 8,388,608 pixels | Each trace 0.17 to 0.19 s from click to outline. The worst synthetic image took 0.75 s and up to 112 MiB more memory in Rust |
+
+One image review read the full code diff and found no defect in the product. It found two weak tests, which are fixed. The timing at the pixel limit now reaches the new code.
+
+Final checks: 680 Python, 187 frontend and 56 Rust tests passed. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
+
+Not checked: the real logo below with this correction, and whether such holes really close in sewing.
+
 ## Step 4.1 correction for soft edges
 
 **On Windows**, the operator ran the extended `.\tests\reference.ps1 -Trace` on this correction. Both stages passed with clean shutdowns. This covers soft edges drawn by GDI+ in the real app.
@@ -135,7 +158,7 @@ One image review read the full diff and found no defect in the product. It found
 
 Final checks: 680 Python, 187 frontend and 54 Rust tests passed. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
 
-Not checked: the two real logos with this correction, and lines near one pixel in real artwork.
+Not checked: the first real logo with this correction, and lines near one pixel in real artwork.
 
 ## Step 4.1 verification
 
@@ -178,7 +201,7 @@ Not checked: speed on Windows, a release build, real photographs and scans, and 
 
 ## Known issues and unverified work
 
-- Trace color has been tried on two real logos, as a preview only. On a logo of 600 px at 100 mm, 0.1 mm kept pixel steps and 0.2 mm showed flat segments on curves. 0.15 mm was the best compromise and not smooth. Smooth curves belong to Step 4.4. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
+- Trace color has been tried on two real logos, as a preview only. On a logo of 600 px at 100 mm, 0.1 mm kept pixel steps and 0.2 mm showed flat segments on curves. 0.15 mm was the best compromise and not smooth. After the soft edge correction the same logo left out 2,923 faint pixels, and ignored fragments fell from 339 to 2. Those two are small stars that a smallest area of 0.5 mm² keeps. One of its six holes is probably a single stray pixel. It has fewer areas than letters and stars, so some letters may be joined. Smooth curves belong to Step 4.4. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
 - The repository has no files saved by older builds for container versions 2 to 10, so CI cannot check that they still open. The review used local files.
 - npm 10 failed during initial peer resolution. npm 11 via npm exec succeeded. npm reported zero vulnerabilities at install time and warned about ESLint 9 end of support.
 - Starlette warned about its HTTPX TestClient adapter. The locked combination passed. Review the adapter and lint stack before updating dependencies.
@@ -194,7 +217,7 @@ Not checked: speed on Windows, a release build, real photographs and scans, and 
 
 ## Next planned work
 
-Trace the 600 px logo again at 0.15 mm in the Windows app, to see what the soft edge correction changes on real artwork.
+Trace the 600 px logo again at 0.5 mm² and 0.15 mm in the Windows app. Five holes and one filled hole are expected. Check which letters are joined.
 
 The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is the proposed Step 4.2, which creates editable objects from the preview. It is not authorized yet.
 

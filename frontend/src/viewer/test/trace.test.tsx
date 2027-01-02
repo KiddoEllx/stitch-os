@@ -47,8 +47,14 @@ const image: ImageView = {
 
 // What Rust answers: the exterior of each area comes first.
 type Ring = [number, number][];
-function packet(areas: Ring[][], ignored = 0, repaired = 0, faint = 0) {
-  const words = [areas.length, ignored, repaired, faint];
+function packet(
+  areas: Ring[][],
+  ignored = 0,
+  repaired = 0,
+  faint = 0,
+  filled = 0,
+) {
+  const words = [areas.length, ignored, repaired, faint, filled];
   for (const rings of areas)
     words.push(rings.length, ...rings.map((ring) => ring.length));
   const points = new Uint16Array(areas.flat(3));
@@ -140,7 +146,7 @@ it.each([
 );
 
 it("keeps holes with their area and refuses incomplete answers", () => {
-  const good = packet([[square, hole], [hole]], 3, 2, 5);
+  const good = packet([[square, hole], [hole]], 3, 2, 5, 6);
   const trace = readTrace(good, image);
   expect(trace).toMatchObject({
     holes: 1,
@@ -148,6 +154,7 @@ it("keeps holes with their area and refuses incomplete answers", () => {
     ignored: 3,
     repaired: 2,
     faint: 5,
+    filled: 6,
   });
   expect(trace.areas.map(({ holes }) => holes.length)).toEqual([1, 0]);
   expect(tracePath(trace).match(/M[^MZ]+Z/g)).toHaveLength(3);
@@ -155,16 +162,16 @@ it("keeps holes with their area and refuses incomplete answers", () => {
   const words = (...values: number[]) => new Uint32Array(values).buffer;
   for (const bad of [
     new ArrayBuffer(0),
-    good.slice(0, 15),
+    good.slice(0, 19),
     good.slice(0, -4),
     good.slice(0, -2),
-    words(0, 0, 0),
-    words(1, 0, 0, 0),
+    words(0, 0, 0, 0),
     words(1, 0, 0, 0, 0),
-    words(1, 0, 0, 0, 1, 2, 0, 0),
-    words(1, 0, 0, 0, 4294967295),
-    words(4294967295, 0, 0, 0),
-    words(0, 0, 0, 0, 7),
+    words(1, 0, 0, 0, 0, 0),
+    words(1, 0, 0, 0, 0, 1, 2, 0, 0),
+    words(1, 0, 0, 0, 0, 4294967295),
+    words(4294967295, 0, 0, 0, 0),
+    words(0, 0, 0, 0, 0, 7),
     packet([[[...square.slice(0, 3), [5, 0]]]]),
   ])
     expect(() => readTrace(bad, image)).toThrow("Incomplete trace");
@@ -297,13 +304,14 @@ it("traces the chosen color with its settings, and changes nothing else", async 
     max_colors: 4,
     distinct: true,
   });
-  answers[0]!(packet([[square, hole], [hole]], 1234, 1, 2345));
+  answers[0]!(packet([[square, hole], [hole]], 1234, 1, 2345, 1));
   await advance();
   const result = screen.getByRole("status");
   expect(result).toHaveTextContent("2 areas · 1 hole · 12 points");
   expect(result).toHaveTextContent("1,234 smaller areas ignored");
   expect(result).toHaveTextContent("1 section simplified less");
   expect(result).toHaveTextContent("2,345 pixels less than half opaque");
+  expect(result).toHaveTextContent("1 tiny hole filled");
   expect(now.path).toBeTruthy();
   expect(now.draft).toBe(before);
   expect(applyEdit).not.toHaveBeenCalled();
