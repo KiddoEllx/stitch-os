@@ -9,6 +9,7 @@ pub const TRANSPARENT: u8 = u8::MAX;
 
 pub struct Separation {
     pub limit: u8,
+    pub distinct: bool,
     pub min_width: Option<u8>,
     pub cleaned: Option<Cleaned>,
     pub colors: Vec<[u8; 3]>,
@@ -21,10 +22,11 @@ impl Separation {
         pixels: &mut RgbaImage,
         limit: u8,
         min_width: Option<u8>,
+        distinct: bool,
     ) -> Result<Self, &'static str> {
         #[cfg(debug_assertions)]
         eprintln!("Quantizing reference crop");
-        let mut colors = quantize::apply(pixels, limit)?;
+        let mut colors = quantize::apply(pixels, limit, distinct)?;
         let mut counts = vec![0; colors.len()];
         let mut labels = Vec::with_capacity(pixels.len() / 4);
         for &[r, g, b, a] in pixels.as_raw().as_chunks::<4>().0 {
@@ -60,6 +62,7 @@ impl Separation {
         });
         Ok(Self {
             limit,
+            distinct,
             min_width,
             cleaned,
             colors,
@@ -124,7 +127,7 @@ mod tests {
         )
         .unwrap();
         let mut quantized = original.clone();
-        let planes = Separation::build(&mut quantized, 2, None).unwrap();
+        let planes = Separation::build(&mut quantized, 2, None, false).unwrap();
         assert_eq!(planes.counts, [2, 2]);
         let mut combined = original.clone();
         for (i, &rgb) in planes.colors.iter().enumerate() {
@@ -149,7 +152,7 @@ mod tests {
         assert!(all.pixels().all(|p| p[3] == 0));
         assert!(planes.render(&mut all, &[], Some([123; 3])).is_err());
         let mut empty = RgbaImage::from_pixel(2, 2, Rgba([3, 2, 1, 0]));
-        let planes = Separation::build(&mut empty, 8, None).unwrap();
+        let planes = Separation::build(&mut empty, 8, None, false).unwrap();
         assert!(planes.colors.is_empty() && planes.counts.is_empty());
         planes.render(&mut empty, &[], None).unwrap();
         assert_eq!(empty.get_pixel(0, 0).0, [3, 2, 1, 0]);
@@ -158,7 +161,7 @@ mod tests {
     #[test]
     fn exact_color_selection_survives_reordering_and_absent_colors() {
         let mut image = RgbaImage::from_fn(32, 1, |x, _| Rgba([31 - x as u8, 0, 0, 200]));
-        let planes = Separation::build(&mut image, 32, None).unwrap();
+        let planes = Separation::build(&mut image, 32, None, false).unwrap();
         assert_eq!(planes.counts, [1; 32]);
         planes
             .render(&mut image, &[[0; 3], [31, 0, 0], [255; 3]], None)
@@ -178,10 +181,10 @@ mod tests {
             (0..4, _) => Rgba([10, 0, 0, 255]),
             _ => Rgba([90, 0, 0, 200]),
         });
-        let off = Separation::build(&mut original.clone(), 8, None).unwrap();
+        let off = Separation::build(&mut original.clone(), 8, None, false).unwrap();
         assert_eq!(off.counts, [15, 4, 12]);
         assert!(off.cleaned.is_none());
-        let on = Separation::build(&mut original.clone(), 8, Some(3)).unwrap();
+        let on = Separation::build(&mut original.clone(), 8, Some(3), false).unwrap();
         assert_eq!(on.colors, [[10, 0, 0], [90, 0, 0]]);
         assert_eq!(on.counts, [19, 12]);
         let cleaned = Cleaned {
@@ -228,7 +231,7 @@ mod tests {
             for size in [None, Some(3), Some(5), Some(7)] {
                 let mut pixels = image.clone();
                 let start = std::time::Instant::now();
-                let planes = Separation::build(&mut pixels, 32, size).unwrap();
+                let planes = Separation::build(&mut pixels, 32, size, false).unwrap();
                 println!(
                     "{name} {size:?}: {:?}, {:?}",
                     start.elapsed(),

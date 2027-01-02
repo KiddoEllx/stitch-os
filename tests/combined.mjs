@@ -153,12 +153,27 @@ export async function combined({
       [line[3] < 130, cleaned[3] > 180],
       { line, cleaned, colors },
     );
+    const distance = (hex, rgb) =>
+      Math.hypot(
+        ...rgb.map((c, i) => c - parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16)),
+      );
+    const closest = (rgb) =>
+      colors.toSorted((a, b) => distance(a, rgb) - distance(b, rgb))[0];
+    // Defect P3-1: navy and turquoise shared a color and orange was grey-green.
+    const shapes = [[29, 211, 187], [0, 0, 128], orange].map(closest);
+    record(
+      "shapes keep their own colors",
+      [3, true],
+      [
+        new Set(shapes).size,
+        distance(shapes[0], [29, 211, 187]) < 20 &&
+          distance(shapes[1], [0, 0, 128]) < 20 &&
+          distance(shapes[2], orange) < 20,
+      ],
+      { shapes },
+    );
     await mode("Color Separation");
-    const distance = (hex) =>
-      orange
-        .map((c, i) => c - parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16))
-        .reduce((sum, d) => sum + d * d, 0);
-    const hidden = colors.toSorted((a, b) => distance(a) - distance(b))[0];
+    const hidden = shapes[2];
     assert.equal((await sample(1720, 650))[5], 255);
     await button(`Visible ${hidden}`);
     await ready();
@@ -228,9 +243,9 @@ export async function combined({
     const saved = get("combined.stitchos");
     const rgb = [1, 3, 5].map((i) => parseInt(hidden.slice(i, i + 2), 16));
     record(
-      "version 9 settings",
+      "version 10 settings",
       [
-        [9, 2, 1, 65],
+        [10, 2, 1, 65],
         [2000, 1200, source.length],
         [3, -2, 85],
         [200, 100, 1700, 1000],
@@ -404,7 +419,60 @@ export async function combined({
         { bytes: before.length, state },
       );
       await screenshot("open-" + name.slice(0, 2));
+      if (version >= 7) await upgrade(name.slice(0, 2), before);
     }
+  }
+
+  // The button alone moves a saved limit to the current color rule.
+  async function upgrade(name, before) {
+    const digest = () => evaluate("probe.digest()");
+    const earlier = await digest();
+    await press("Edit Image");
+    await mode("Color Quantization");
+    const notice = () =>
+      evaluate("document.body.innerText.includes('earlier color rule')");
+    const offered = await notice();
+    await press("Keep different colors apart");
+    await ready();
+    const kept = await notice();
+    await press("Apply", ".image-confirm button");
+    await waitFor(
+      "!document.querySelector('.image-confirm') && !document.querySelector('.reference-panel').innerText.includes('Updating')",
+    );
+    await saveAs(name + "-upgraded");
+    const current = await digest();
+    // Version 10 built by hand: absent hidden colors and width become zeros.
+    const count = before[8] >= 8 ? before[129] : 0;
+    const end = before[8] === 7 ? 129 : 130 + 3 * count + (before[8] - 8);
+    const expected = Buffer.concat([
+      before.subarray(0, end),
+      Buffer.alloc(9 - before[8]),
+      before.subarray(end),
+    ]);
+    expected[8] = 10;
+    const original = 131 + 3 * count + before.readUInt32LE(20);
+    expected.writeUInt32LE(
+      crc32(expected.subarray(52, original), crc32(expected.subarray(0, 48))),
+      48,
+    );
+    record(
+      name + " upgrades to version 10 and keeps everything else",
+      [true, false, true],
+      [offered, kept, get(name + "-upgraded.stitchos").equals(expected)],
+      { pixels_changed: current !== earlier },
+    );
+    await focus();
+    await ctrl("z");
+    await until(async () => (await digest()) === earlier, "earlier pixels");
+    await saveAs(name + "-undone");
+    record(
+      name + " upgrade is undone exactly",
+      true,
+      get(name + "-undone.stitchos").equals(before),
+    );
+    await file(name + "-upgraded.stitchos");
+    await until(async () => (await digest()) === current, "upgraded pixels");
+    record(name + " upgraded pixels after reopening", current, await digest());
   }
 
   async function limit() {
@@ -470,7 +538,7 @@ export async function combined({
     const confirmed = await file("limit.stitchos");
     await rendered("minimum width 7 px");
     const reopened = (await evaluate("Date.now()")) - confirmed;
-    record("largest image saves and reopens", 9, get("limit.stitchos")[8], {
+    record("largest image saves and reopens", 10, get("limit.stitchos")[8], {
       bytes: get("limit.stitchos").length,
       save_as,
       reopened,

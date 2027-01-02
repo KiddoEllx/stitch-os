@@ -2,6 +2,8 @@
 
 1 January 2027 · Steps 3.1 to 3.9 · STITCH OS 0.1.0 · Windows 10 build 19045, Python 3.11, Tauri 2 / WebView2 development desktop
 
+> **Update, 1 January 2027:** P3-1 was fixed after this review. See [decision 055](DECISIONS.md#055--keep-different-colors-apart) and the [verification](DEVELOPMENT_STATUS.md#color-rule-verification). The text below describes the code at the time of the review.
+
 ## Decision
 
 **Not ready for Phase 04.** Color quantization can give two clearly different shapes the same color. A flat logo with four colors and a limit of four loses its navy, which becomes the same color as the turquoise. Phase 04 would trace those color areas, so it would start from wrong shapes. See [defect P3-1](#p3-1-color-quantization-merges-distinct-colors).
@@ -116,7 +118,7 @@ Saving is faster because the backend no longer regenerates stitches that it has 
 
 ### P3-1 Color quantization merges distinct colors
 
-**Severity:** blocks Phase 04. **Not fixed here.**
+**Severity:** blocks Phase 04. **Not fixed in this review.** Fixed afterwards, see [decision 055](DECISIONS.md#055--keep-different-colors-apart).
 
 Steps to reproduce in the app:
 

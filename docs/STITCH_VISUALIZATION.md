@@ -130,7 +130,9 @@ The seed is sampled after noise reduction and all five enhancements, before mask
 
 In **Design outlines** or **Both**, open **Edit Image → Color Quantization**. Turn on **Limit colors** and set **Maximum colors** with the slider or number field. The range is 2–32 whole colors, starting at 8. **Reducing colors may merge subtle details.** The output count and ordered swatches show the colors actually used at source resolution. Hover over a swatch for its hex value. A transparent crop has zero output colors.
 
-**Clearly different colors can also merge**, most often when one color covers much more of the image than another. Check the swatches against the original. If a color is missing, raise **Maximum colors** and hide the extra ones in [Color Separation](#color-separation). See the [known defect](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors).
+The colors are chosen so that clearly different ones stay apart, even when one covers much more of the image than another. A limit below the number of different colors still has to merge some, and a high limit can split a noisy flat area into shades. Check the swatches against the original.
+
+**Projects saved before version 10 keep their earlier color rule**, which could give clearly different colors the same color. The panel says so and offers **Keep different colors apart**. That button, or any change of the limit, switches to the current rule as one undoable edit. The palette then changes, so hidden colors can reappear.
 
 Compare the result at full opacity on the checkerboard. **Show Original** temporarily hides all pixel edits. **Reset Color Quantization** clears only this limit and returns the control to Off. Apply confirms one embedded change. Cancel or Escape discards the draft. Session-only references stay outside saved projects.
 
@@ -138,8 +140,11 @@ The full EXIF-oriented crop passes through denoising, the five adjustments and o
 
 1. Skip alpha-zero pixels, keeping their RGBA untouched. Count exact visible RGB triples up to the limit plus one. If they fit, return the original pixels and their sorted visible palette.
 2. Otherwise accumulate a 32 × 32 × 32 histogram from the upper five bits of each sRGB byte. Each visible pixel adds its alpha byte to the bin weight and alpha times each original eight-bit channel to unsigned 64-bit sums.
-3. Start with all occupied bins. Choose the group maximizing total weight times its longest channel range in bin coordinates. Ties prefer the first group, then R, G, B for equal axis ranges. Sort by that axis then lexicographic RGB bin key. Cut after the first bin reaching half the weight, moving the cut back one bin if necessary to keep both groups nonempty. Replace the group with its lower then upper halves. Stop at the limit or when all groups are single bins.
-4. Divide each group's channel sums by its weight, rounding to nearest with exact halves up. Map each visible RGB to the closest representative by summed squared eight-bit sRGB differences. Ties prefer the lexicographically smallest RGB. Preserve every alpha byte. No dithering is applied. Report unique, used RGB triples in ascending lexicographic order.
+3. Give each occupied bin the total weight and mean color of itself and its up to 26 neighbors. Take the heaviest as the first color. Then repeatedly take the bin with the largest weight × distance⁴, where distance is the sRGB distance from its mean to the nearest color already taken. Ties prefer the lexicographically first bin. Stop at the limit or when every distance is zero.
+4. Four times, assign each bin's own mean to the nearest color and move that color to the weighted mean of its bins. Round to nearest with exact halves up, then drop duplicates.
+5. Map each visible RGB to the closest color by summed squared eight-bit sRGB differences. Ties prefer the lexicographically smallest RGB. Preserve every alpha byte. No dithering is applied. Report unique, used RGB triples in ascending lexicographic order.
+
+Versions 7 to 9 replace steps 3 and 4 with weighted median cut. Start with all occupied bins. Choose the group maximizing total weight times its longest channel range in bin coordinates. Ties prefer the first group, then R, G, B for equal axis ranges. Sort by that axis then lexicographic RGB bin key. Cut after the first bin reaching half the weight, moving the cut back one bin if necessary to keep both groups nonempty. Replace the group with its lower then upper halves. Stop at the limit or when all groups are single bins. Divide each group's channel sums by its weight, rounding to nearest with exact halves up.
 
 ### Minimum color width
 
@@ -316,12 +321,12 @@ All other options are identical. `workspace_version` stays 1 and v1 files keep t
 
 An underlay layer saved from Properties carries `inset_mm`. The key is left out when it has no value, so files without it keep their exact bytes. **Older builds reject a file that contains `inset_mm`** or a Satin object with active underlay. Builds made after [decision 050](DECISIONS.md#050--open-files-whose-stitches-changed) but before Tatami underlay open a fill with underlay without its underlay stitches, and say that the stitches changed. Set Underlay to None and save a copy to share a design with one.
 
-Versions 2–9 are binary containers for embedded references. Numbers are little-endian. No sidecar, source path, bitmap or history is stored. Version 2 uses H = 52 bytes for a full, unreflected and unrotated image with the original proportions locked. Version 3 (H = 80 bytes) adds crop and transform settings. Both load with neutral enhancements. Version 4 (H = 120 bytes) includes the same transform fields plus five enhancement values. Version 5 (H = 122 bytes) adds the selected filter and strength, even at 0%. Versions 1–4 open with noise reduction Off. Version 6 (H = 128 bytes) adds a pick, including when suspended. Versions 1–5 open with removal Off. Version 7 (H = 129 bytes) adds the maximum color count. Versions 1–6 load with quantization Off. Version 8 (H = 130 + 3K bytes) stores K hidden colors. Versions 1–7 start with all colors visible. Version 9 (H = 131 + 3K bytes) adds the minimum color width and allows K = 0. It is written only when the width is on. Versions 1–8 load with it Off. Writers use the smallest compatible version. For readers through version 8, reset the minimum color width and save a copy. For readers through version 7, reset separation and save a copy. For readers through version 6, also reset quantization. For readers through version 5, also reset background removal. For readers through version 4, also set Noise Reduction to Off.
+Versions 2–10 are binary containers for embedded references. Numbers are little-endian. No sidecar, source path, bitmap or history is stored. Version 2 uses H = 52 bytes for a full, unreflected and unrotated image with the original proportions locked. Version 3 (H = 80 bytes) adds crop and transform settings. Both load with neutral enhancements. Version 4 (H = 120 bytes) includes the same transform fields plus five enhancement values. Version 5 (H = 122 bytes) adds the selected filter and strength, even at 0%. Versions 1–4 open with noise reduction Off. Version 6 (H = 128 bytes) adds a pick, including when suspended. Versions 1–5 open with removal Off. Version 7 (H = 129 bytes) adds the maximum color count. Versions 1–6 load with quantization Off. Version 8 (H = 130 + 3K bytes) stores K hidden colors. Versions 1–7 start with all colors visible. Version 9 (H = 131 + 3K bytes) adds the minimum color width and allows K = 0. It is written only when the width is on. Versions 1–8 load with it Off. Version 10 (H = 131 + 3K bytes) has the version 9 fields, allows a width of 0 for Off and selects the current color rule. It is written for every color limit set since then. Versions 7–9 keep weighted median cut and their exact bytes. Writers use the smallest compatible version. For readers through version 9, reset quantization and save a copy. For files that still use the earlier color rule and readers through version 8, reset the minimum color width and save a copy. For readers through version 7, reset separation and save a copy. For readers through version 6, also reset quantization. For readers through version 5, also reset background removal. For readers through version 4, also set Noise Reduction to Off.
 
 | Byte offset | Content |
 | --- | --- |
 | 0–7 | ASCII `STITCHOS` |
-| 8–11 | Four bytes for version (2–9), format (1 PNG or 2 JPEG), visible (0 or 1), opacity (0–100) |
+| 8–11 | Four bytes for version (2–10), format (1 PNG or 2 JPEG), visible (0 or 1), opacity (0–100) |
 | 12–23 | Three u32 values: oriented pixel width, oriented pixel height, original byte count N |
 | 24–47 | Three binary64 values: center X, center Y and positive physical width, in mm |
 | 48–51 | IEEE CRC-32 over the header excluding these four bytes, then the original image; detects accidental corruption |
@@ -332,9 +337,9 @@ Versions 2–9 are binary containers for embedded references. Numbers are little
 | 120–121 (v5+) | Two unsigned bytes for method (1 Edge-preserving or 2 Median) and whole-percent strength (0–100). Versions 6 and later also accept 0, 0 for Off |
 | 122–127 (v6+) | Two u16 pixel coordinates X and Y in the oriented source, then mode (1 Connected or 2 All Matching) and tolerance (0–255) as unsigned bytes. Versions 7 and later use six zero bytes for Off |
 | 128 (v7+) | Unsigned byte for maximum colors (2–32) |
-| 129 (v8+) | Unsigned byte K for hidden color count (1–32, or 0–32 in version 9) |
+| 129 (v8+) | Unsigned byte K for hidden color count (1–32, or 0–32 in versions 9 and 10) |
 | 130 through 129+3K (v8+) | K distinct RGB8 triples in ascending red, green, blue order |
-| H−1 (v9) | Unsigned byte for minimum color width in source pixels (3, 5 or 7) |
+| H−1 (v9+) | Unsigned byte for minimum color width in source pixels (3, 5 or 7). Version 10 also accepts 0 for Off |
 | H through H+N−1 | Original encoded bytes, exactly once |
 | H+N through EOF | Ordinary version 1 workspace JSON |
 

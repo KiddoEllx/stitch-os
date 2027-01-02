@@ -35,6 +35,9 @@ export type Reference = Partial<ImageTransform> &
     enhancement?: Enhancement;
     removal?: Removal;
     maxColors?: number;
+    // Keeps clearly different colors apart. Unset means the earlier rule of
+    // projects saved before version 10.
+    distinctColors?: true;
     hiddenColors?: readonly string[];
     minColorWidth?: ColorWidth;
   }>;
@@ -113,6 +116,7 @@ export function referenceKey(image?: Reference) {
     image.maxColors,
     image.hiddenColors,
     image.minColorWidth,
+    image.distinctColors,
   ]);
 }
 

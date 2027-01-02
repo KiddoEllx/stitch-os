@@ -1,10 +1,10 @@
-# Development status | 2027-01-01
+# Development status | 2027-01-02
 
 **Phase 03 — Image Processing**
 
 **Step 3.9 — Non-destructive thin color cleanup**, followed by **Satin underlay** and **Tatami underlay**, brought forward from Phase 06
 
-**[Phase 03 review](PHASE_03_E2E_REPORT.md): not ready for Phase 04**, because of one color quantization defect
+**[Phase 03 review](PHASE_03_E2E_REPORT.md)** held Phase 04 because of one color quantization defect. **That defect is now fixed.** Phase 04 is not authorized yet.
 
 **Application version 0.1.0**
 
@@ -12,7 +12,9 @@ Checks for Tatami underlay and every earlier step are in the [verification log](
 
 ## Scope implemented
 
-- The [Phase 03 review](PHASE_03_E2E_REPORT.md) tested Steps 3.1 to 3.9 together on Windows. Everything worked except one defect: [limiting colors can give different shapes the same color](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors). It is recorded, not fixed. `reference.ps1` gained `-Combined` and `-Versions`. No application code, format or dependency changed. See [verification](#phase-03-review-verification) and decision 054.
+- A correction to Step 3.7 [keeps clearly different colors apart](STITCH_VISUALIZATION.md#color-quantization) when colors are limited, which fixes defect P3-1. New limits are saved in [version 10](STITCH_VISUALIZATION.md#file-format). Projects in versions 7 to 9 keep their earlier rule, look and bytes until the user changes the limit or presses **Keep different colors apart**. No dependency, stitch, plan, DST or database changes. See [verification](#color-rule-verification) and decision 055.
+
+- The [Phase 03 review](PHASE_03_E2E_REPORT.md) tested Steps 3.1 to 3.9 together on Windows. Everything worked except one defect: [limiting colors can give different shapes the same color](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors). The review recorded it without fixing it. `reference.ps1` gained `-Combined` and `-Versions`. No application code, format or dependency changed. See [verification](#phase-03-review-verification) and decision 054.
 
 - A correction after Tatami underlay warns when Fill rows miss a part of the area, such as a narrow arm between two rows. No stitches, files, formats or frontend code change. See [verification](history/VERIFICATION_LOG.md#fill-underlay-coverage-warning) and decision 053.
 
@@ -109,6 +111,23 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
+## Color rule verification
+
+Run on 2027-01-01 and 2027-01-02 on Windows 10 (build 19045), on branch `review/phase-03`, with uncommitted changes.
+
+- **The defect is gone in the images of the review.** At a limit of 4 the flat logo shows navy `#030381` and turquoise `#1ED3BB`. Before, both were `#1ABFB5`. Both JPEG scans separate them from a limit of 3, against 7 before. With the background removed, orange is `#FE6D47` at a limit of 4 instead of grey-green. A navy square of only 20 × 20 px also keeps its color from a limit of 4.
+- **The earlier rule is unchanged.** The committed and the new code gave identical pixels at every limit from 2 to 32 on seven images. Files of versions 1 to 9 opened and saved to identical bytes in the desktop app. Screenshots of versions 6 to 9 match those of the review, apart from the cursor position.
+- `reference.ps1 -Combined -Versions` passed: three shapes in three colors, the same pixels after save, recovery and reopening, and both DST files equal to their plans. Evidence is in `.tools/reference-f29c4a28f6f04be295fadf3eef8d50d4`.
+- `reference.ps1 -Separate` and `-Quantize` passed. Evidence is in `.tools/reference-2cad4d696d084490908c3b9c3ececef1` and `.tools/reference-7cadc33905794b918e6b22d0a95d656d`. The expected pixel counts in `separate.mjs` changed with the palette. The orange rectangle and the navy ring match their drawn areas apart from blended edges.
+- The average color error (RMS) was never higher than before in the logos and scans at the tested limits from 2 to 16. On a synthetic gradient and gray ramp it was at most 5% higher, and often lower.
+- At 8,388,608 random pixels in a development build, the new rule took 1.4 s at 8 colors and 2.8 s at 32, against 1.1 s and 3.2 s. Single measurements.
+- All 169 frontend and 36 Rust tests passed (one optional Rust timing is ignored), with ESLint, Prettier, TypeScript, the Vite build, cargo fmt, Clippy and Ruff. On 2027-01-02 they passed again, together with all 680 Python tests and pip check.
+- **Keep different colors apart works in the desktop app.** On 2027-01-02 `reference.ps1 -Combined -Versions` passed with a new check on one project each of versions 7, 8 and 9. The button and Apply gave a version 10 file that differs only in the version, checksum and added zero bytes. Undo and save restored the exact earlier file. The upgraded pixels were the same after reopening. Evidence is in `.tools/reference-fa3c4ecc6a61413faeff15bbc3614600`.
+- **The upgrade can show hidden colors again**, as the panel warns. The version 8 project has one hidden color. After the upgrade it looks exactly like the version 7 project, which has none.
+- The pixel hash in `imageEdit.mjs` now always reads on the CPU. Chromium can move a canvas from the GPU after several reads, which changed 17 of 4.7 million bytes by one level and made equal images look different. Only the test was affected.
+- **Limitations:** a limit below the number of different colors still merges some. At high limits a noisy flat area can still split into shades, for example 11 at a limit of 32 in the unfiltered scan, with 84% in the largest. Older builds refuse version 10 files.
+- **Not checked:** real photos and scans, Windows 11 and a release build. `-Quantize` and `-Separate` were not repeated on 2027-01-02, because the application code had not changed since they passed.
+
 ## Phase 03 review verification
 
 Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The [report](PHASE_03_E2E_REPORT.md) has the table for each step, the evidence paths and all measurements.
@@ -131,8 +150,7 @@ Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The 
 
 ## Known issues and unverified work
 
-- **Color quantization can merge different colors.** With a limit of 4, a flat logo in cream, turquoise, navy and orange shows navy and turquoise as one color. A higher limit separates them but can split flat areas of a scan. Phase 04 should not start before this is settled. Saved projects depend on the current palette rule. See [P3-1](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors).
-- The repository has no files saved by older builds for container versions 2 to 9, so CI cannot check that they still open. The review used local files.
+- The repository has no files saved by older builds for container versions 2 to 10, so CI cannot check that they still open. The review used local files.
 - npm 10 failed during initial peer resolution. npm 11 via npm exec succeeded. npm reported zero vulnerabilities at install time and warned about ESLint 9 end of support.
 - Starlette warned about its HTTPX TestClient adapter. The locked combination passed. Review the adapter and lint stack before updating dependencies.
 - The first live-process Pytest run timed out under load. The unchanged test passed on rerun. Initial Windows dependency extraction and Rust compilation can be slow.
@@ -147,6 +165,6 @@ Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The 
 
 ## Next planned work
 
-Stop after the Phase 03 review. The palette rule in Step 3.7 needs a correction, with a decision on existing version 7 to 9 projects, before Phase 04 starts. It is not authorized yet.
+Stop after the color correction. The defect that held Phase 04 is fixed, but Phase 04 is not authorized yet.
 
 Try a Tatami underlay in the Windows app before relying on it there. A sew-out of the [columns](SATIN_STITCH_ENGINE.md#underlay) and [fills](TATAMI_FILL_ENGINE.md#underlay) is needed before the starting values can be trusted. Further work awaits separate authorization.
