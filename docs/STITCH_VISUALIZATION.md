@@ -184,8 +184,9 @@ The layers are parts of the reference image. They leave embroidery objects, thre
 
 - Tracing uses the full-resolution color labels after the minimum color width, never the reduced preview. Zoom and display size cannot change it.
 - Pixels belong to one area when they share a side. Two pixels that only touch at a corner are two areas. Transparent pixels belong to no color.
+- **Pixels that are less than half opaque are left out of the outline**, and the panel counts them. A soft edge on a transparent background covers its pixels only partly, so this puts the outline where the shape really ends. Color Separation still counts every visible pixel. Lines thinner than about one pixel, soft shadows and artwork below 50% opacity are therefore not traced. A color without any pixel of at least half opacity is refused with an explanation. Soft edges that are blended into an opaque background are not affected.
 - Each area has one closed outer boundary and a boundary for every hole. The smallest area counts the pixels of an area without its holes. It never removes a hole.
-- With both settings at 0 the outline follows the pixel edges, and its area equals the pixel count exactly.
+- With both settings at 0 the outline follows the pixel edges, and its area equals the number of pixels of that color that are at least half opaque.
 - Simplification drops corners while the boundary stays within the tolerance of the pixel edges. Where that would make boundaries cross, or a hole leave its area, corners return until it is safe. The panel counts those sections. If that fails, the trace stops and asks for a smaller tolerance.
 - At most 20,000 areas and 100,000 points are shown. More ends with a message that names the setting to change.
 
