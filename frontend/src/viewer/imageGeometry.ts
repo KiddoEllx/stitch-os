@@ -110,6 +110,12 @@ export function validCleanup({ minColorWidth, maxColors }: Reference) {
     (maxColors !== undefined && isColorWidth(minColorWidth))
   );
 }
+export function validColorRule({ distinctColors, maxColors }: Reference) {
+  return (
+    distinctColors === undefined ||
+    (distinctColors === true && maxColors !== undefined)
+  );
+}
 export function validSeparation({ hiddenColors, maxColors }: Reference) {
   return (
     hiddenColors === undefined ||
@@ -133,6 +139,7 @@ export function validView(image: ImageView) {
     (image.maxColors === undefined || validColorLimit(image.maxColors)) &&
     validSeparation(image) &&
     validCleanup(image) &&
+    validColorRule(image) &&
     (image.removal === undefined || validRemoval(image, image.removal)) &&
     validEnhancement(image.enhancement ?? neutral) &&
     Math.abs(image.x) <= 1e6 &&
@@ -238,6 +245,7 @@ export function resetTransform(image: ImageView): ImageView {
     maxColors: image.maxColors,
     hiddenColors: image.hiddenColors,
     minColorWidth: image.minColorWidth,
+    distinctColors: image.distinctColors,
     raster,
     visible,
     opacity,

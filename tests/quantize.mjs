@@ -244,21 +244,23 @@ export async function quantize({
     prior = get("v6.stitchos"),
     source = get("large.jpg");
   assert.equal(prior[8], 6);
-  assert.equal(saved[8], 7);
+  assert.equal(saved[8], 10);
   assert.equal(saved[128], 4);
   assert.ok(saved.subarray(52, 128).equals(prior.subarray(52, 128)));
-  assert.ok(saved.subarray(129, 129 + source.length).equals(source));
+  // No hidden colors and no minimum width.
+  assert.deepEqual([...saved.subarray(129, 131)], [0, 0]);
+  assert.ok(saved.subarray(131, 131 + source.length).equals(source));
   assert.equal(
     saved.readUInt32LE(48),
     crc32(
-      saved.subarray(52, 129 + source.length),
+      saved.subarray(52, 131 + source.length),
       crc32(saved.subarray(0, 48)),
     ),
   );
   record(
     "Original and workspace retained",
     true,
-    saved.subarray(129).equals(prior.subarray(128)),
+    saved.subarray(131).equals(prior.subarray(128)),
   );
   await compare("colors");
   let recovery = saved;

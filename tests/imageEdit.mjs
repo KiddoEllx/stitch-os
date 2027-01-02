@@ -64,9 +64,16 @@ export function inspectImage() {
       for (let i = 3; i < data.length; i += 4) if (data[i]) count++;
       return count;
     };
-    // Identify every pixel of the processed bitmap.
+    // Identify every pixel of the processed bitmap. Always read it on the CPU:
+    // Chromium moves a canvas there after a few reads, and the GPU rounds some
+    // partly transparent pixels differently by one level.
     probe.digest = async () => {
-      const { data } = context.getImageData(0, 0, w, h);
+      const copy = document.createElement("canvas");
+      copy.width = w;
+      copy.height = h;
+      const exact = copy.getContext("2d", { willReadFrequently: true });
+      draw.call(exact, bitmap, 0, 0);
+      const { data } = exact.getImageData(0, 0, w, h);
       const hash = await crypto.subtle.digest("SHA-256", data);
       return Array.from(new Uint8Array(hash), (n) =>
         n.toString(16).padStart(2, "0"),

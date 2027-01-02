@@ -19,7 +19,7 @@ Each of the first four commands runs a separate read-only reviewer. Include path
 | Command | Example focus |
 | --- | --- |
 | `/project-review` | Follow a large integer in design metadata through preview.worker.ts, a layer rename, autosave and reopen. |
-| `/image-review` | Check v9 color cleanup and hidden RGB values in portable.ts and portable.rs when minimum width is reset. |
+| `/image-review` | Check v9 and v10 color cleanup and hidden RGB values in portable.ts and portable.rs when minimum width is reset. |
 | `/desktop-review` | Follow Ctrl+S with a pending image draft and check what happens when the user cancels. |
 | `/stitch-review` | Trace a narrow curved Satin edge run through lock stitches, trim handling and DST rounding. |
 

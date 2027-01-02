@@ -547,6 +547,7 @@ it("coalesces color limits, reports used swatches and resets only quantization",
       settings: source.enhancement,
       removal: pick,
       max_colors: 2,
+      distinct: true,
     }),
   });
   expect(

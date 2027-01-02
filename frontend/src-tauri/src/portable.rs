@@ -7,6 +7,8 @@
 //! Version 7 adds a maximum color count. All-zero removal bytes mean Off.
 //! Version 8 adds a count and 1–32 strictly ascending hidden RGB triples.
 //! Version 9 allows zero hidden colors and appends a minimum color width.
+//! Version 10 has the version 9 fields, allows width zero for Off and selects
+//! the distinct color rule. Versions 7 to 9 keep weighted median cut.
 use crate::{enhance, raster, reference, thin};
 use image::{GenericImageView, ImageFormat};
 
@@ -42,9 +44,9 @@ pub fn split(data: &[u8], opening: bool) -> Result<(&[u8], Vec<u8>), String> {
         Some(5) => DENOISED,
         Some(6) => MASKED,
         Some(7) => QUANTIZED,
-        Some(&version @ (8 | 9)) => {
+        Some(&version @ 8..=10) => {
             let count = usize::from(*data.get(QUANTIZED).ok_or(INVALID)?);
-            let cleaned = version == 9;
+            let cleaned = version >= 9;
             if count > 32 || (count == 0 && !cleaned) {
                 return Err(INVALID.into());
             }
@@ -94,7 +96,8 @@ pub fn split(data: &[u8], opening: bool) -> Result<(&[u8], Vec<u8>), String> {
     {
         return Err(INVALID.into());
     }
-    if header[8] == 9 && !thin::valid(header[size - 1]) {
+    let off = header[8] == 10 && header[size - 1] == 0;
+    if header[8] >= 9 && !off && !thin::valid(header[size - 1]) {
         return Err(INVALID.into());
     }
     if size >= MASKED
@@ -405,6 +408,24 @@ mod tests {
             bad[QUANTIZED] = 33;
             assert!(split(&bad, false).is_err());
             assert!(split(&input[..end], false).is_err());
+            // Version 10 has the same fields. Only there may the width be Off.
+            input[8] = 10;
+            for width in [0, 3, 5, 7] {
+                input[end] = width;
+                let (json, prefix) = split(&input, false).unwrap();
+                let mut saved = assemble(prefix, json.to_vec()).unwrap();
+                assert_eq!(split(&saved, true).unwrap().1[..48], input[..48]);
+                // The rule is covered by the checksum.
+                saved[8] = 9;
+                assert!(split(&saved, true).is_err());
+            }
+            for (offset, n) in [(end, 1), (end, 4), (end, 255), (QUANTIZED, 33), (128, 1)] {
+                let mut bad = input.clone();
+                bad[offset] = n;
+                assert!(split(&bad, false).is_err());
+            }
+            input[8] = 11;
+            assert!(split(&input, false).is_err());
         }
         input.drain(129..136);
         input[8] = 7;

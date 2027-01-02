@@ -17,6 +17,9 @@ struct Preview {
     hidden_colors: Vec<[u8; 3]>,
     solo: Option<[u8; 3]>,
     min_width: Option<u8>,
+    /// Off for projects saved before container version 10.
+    #[serde(default)]
+    distinct: bool,
 }
 
 struct Masked {
@@ -50,12 +53,16 @@ fn process(
         hidden_colors,
         solo,
         min_width,
+        distinct,
     } = params;
     if (max_colors.is_none() && (!hidden_colors.is_empty() || solo.is_some()))
         || hidden_colors.len() > 32
         || hidden_colors.windows(2).any(|w| w[0] >= w[1])
     {
         return Err("Invalid color separation.");
+    }
+    if distinct && max_colors.is_none() {
+        return Err("Invalid color rule.");
     }
     if max_colors.is_some_and(|n| !(2..=32).contains(&n)) {
         return Err("Invalid color limit.");
@@ -113,11 +120,9 @@ fn process(
     } else {
         original
     };
-    if entry
-        .separated
-        .as_ref()
-        .is_some_and(|s| Some(s.limit) != max_colors || s.min_width != min_width)
-    {
+    if entry.separated.as_ref().is_some_and(|s| {
+        Some(s.limit) != max_colors || s.min_width != min_width || s.distinct != distinct
+    }) {
         entry.separated = None;
     }
     if removal.is_none() && max_colors.is_none() {
@@ -127,7 +132,7 @@ fn process(
     let mut pixels = upstream.clone();
     if let Some(limit) = max_colors {
         if entry.separated.is_none() {
-            entry.separated = Some(Separation::build(&mut pixels, limit, min_width)?);
+            entry.separated = Some(Separation::build(&mut pixels, limit, min_width, distinct)?);
         }
         let planes = entry.separated.as_ref().unwrap();
         planes.render(&mut pixels, &hidden_colors, solo)?;
@@ -278,6 +283,7 @@ mod tests {
             hidden_colors: vec![],
             solo: None,
             min_width: None,
+            distinct: false,
         };
         let mut run = |params: &Preview| {
             process(&mut cache, bytes.get_ref().clone(), params.clone()).unwrap()
@@ -347,6 +353,7 @@ mod tests {
             hidden_colors: vec![],
             solo: None,
             min_width: None,
+            distinct: false,
             crop: enhance::Crop {
                 left: 1,
                 top: 0,
@@ -445,6 +452,7 @@ mod tests {
             hidden_colors: vec![[255, 69, 0]],
             solo: None,
             min_width: None,
+            distinct: false,
         };
         let mut cache = None;
         let mut run = |params: &Preview| {
@@ -473,5 +481,55 @@ mod tests {
         assert_eq!(run(&params).0, on);
         params.min_width = None;
         assert_eq!(run(&params), (off, mask));
+    }
+
+    #[test]
+    fn color_rule_changes_replace_only_the_palette() {
+        // A large shaded area, a small navy one and a smaller orange one.
+        let mut bytes = Cursor::new(Vec::new());
+        RgbaImage::from_fn(200, 100, |x, y| {
+            Rgba(match (x, y) {
+                (0..20, 0..40) => [0, 0, 128, 255],
+                (0..20, 60..80) => [255, 108, 70, 255],
+                _ => [29 + (x % 9) as u8, 203 + (y % 9) as u8, 187, 255],
+            })
+        })
+        .write_to(&mut bytes, ImageFormat::Png)
+        .unwrap();
+        let mut params = Preview {
+            crop: enhance::Crop {
+                left: 0,
+                top: 0,
+                width: 200,
+                height: 100,
+            },
+            settings: enhance::NEUTRAL,
+            removal: None,
+            max_colors: Some(3),
+            hidden_colors: vec![],
+            solo: None,
+            min_width: None,
+            distinct: false,
+        };
+        let mut cache = None;
+        let mut run = |params: &Preview| {
+            process(&mut cache, bytes.get_ref().clone(), params.clone()).unwrap()
+        };
+        let pixel = |packet: &[u8], x: usize, y: usize| {
+            let start = packet.len() - 4 * 200 * 100 + 4 * (y * 200 + x);
+            packet[start..start + 4].to_vec()
+        };
+        let saved = run(&params);
+        params.distinct = true;
+        let fixed = run(&params);
+        assert_eq!(fixed[8], 3);
+        assert_eq!(pixel(&fixed, 5, 5), [0, 0, 128, 255]);
+        assert_eq!(pixel(&fixed, 5, 70), [255, 108, 70, 255]);
+        assert_ne!(saved, fixed);
+        params.distinct = false;
+        assert_eq!(run(&params), saved);
+        params.distinct = true;
+        params.max_colors = None;
+        assert!(process(&mut cache, bytes.get_ref().clone(), params).is_err());
     }
 }

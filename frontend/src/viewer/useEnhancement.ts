@@ -5,6 +5,7 @@ import {
   suspended,
   validColorLimit,
   validCleanup,
+  validColorRule,
   validSeparation,
   rgbBytes,
   validRemoval,
@@ -21,6 +22,7 @@ function parameters(image?: Reference, bypass = false, solo?: string) {
     !validEnhancement(settings) ||
     !validSeparation(image) ||
     !validCleanup(image) ||
+    !validColorRule(image) ||
     (maxColors !== undefined && !validColorLimit(maxColors)) ||
     (image.removal && !validRemoval(image, image.removal))
   )
@@ -37,6 +39,7 @@ function parameters(image?: Reference, bypass = false, solo?: string) {
     hidden_colors: image.hiddenColors?.map(rgbBytes),
     solo: solo ? rgbBytes(solo) : undefined,
     min_width: image.minColorWidth,
+    distinct: image.distinctColors,
   });
 }
 async function preview(original: Blob, params: string, active: () => boolean) {

@@ -26,8 +26,8 @@ def outline() -> Polygon:
 
 
 def unpack(data: bytes) -> tuple[bytes, bytes]:
-    """Return the embedded original and the workspace of a version 9 container."""
-    assert data[:9] == b"STITCHOS\x09"
+    """Return the embedded original and the workspace of a version 10 container."""
+    assert data[:9] == b"STITCHOS\x0a"
     start = 131 + 3 * data[129]
     end = start + int.from_bytes(data[20:24], "little")
     return data[start:end], data[end:]

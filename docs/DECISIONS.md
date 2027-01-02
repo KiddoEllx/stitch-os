@@ -311,3 +311,13 @@ Record the defect instead of fixing it in the review. The code follows decision 
 Keep the combined scenario as `reference.ps1 -Combined`, because the single steps never use all image edits on one image. It hides the color nearest to orange and does not require orange itself, so it passes with the defect. A correction should tighten that check.
 
 Take older files from a local folder through `-Versions` and do not commit them in this review. They total about 1.3 MB, and choosing small ones is separate work.
+
+## 055 · Keep different colors apart
+
+Replace weighted median cut for new color limits. It splits groups by pixel count, so a large area takes several colors while small, clearly different shapes share one ([P3-1](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors)). Choose colors that are both common and far from the ones already chosen, then refine them with four averaging passes. The weight of a bin includes its neighbors, because noise spreads a flat color over several bins while blended edges stay thin. Distance counts more than weight, so a 20 × 20 px shape outranks the shades of a large area. The calculation uses integers only, so pixel order cannot change the result.
+
+A minimum distance between colors was rejected. It avoids some shades in flat areas at high limits, but leaves a gray ramp with 14 colors instead of 32.
+
+Saved projects hold a limit and hidden RGB values, not a palette. Changing the rule for them would change their look and show hidden colors again. Keep median cut frozen for versions 7 to 9 and let version 10 select the new rule. The version number alone carries the choice, so no field is needed beyond those of version 9. An older project moves to the new rule only when the user changes the limit or presses **Keep different colors apart**, as one undoable edit.
+
+Storing the palette was rejected, because it would have to be rebuilt after every upstream edit and could then disagree with the image. Older builds refuse version 10 files instead of showing other colors.

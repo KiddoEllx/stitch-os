@@ -9,6 +9,7 @@ Rules that existing files and users depend on. Read them before changing generat
 - The Satin and Tatami underlay stitches and their engine default inset of 0.5 mm are part of saved plans. Changing either makes files with underlay open with that warning. `inset_mm` is left out of JSON when unset. Change starting values only in [underlay.ts](../frontend/src/viewer/underlay.ts). See decisions [048](DECISIONS.md#048--satin-underlay-as-its-own-pass) and [052](DECISIONS.md#052--tatami-underlay-as-separate-runs).
 - Underlay lanes merge points only when a stitch would be shorter than 0.15 mm. Changing that limit, or merging every lane, changes the stitches of affected files. See [decision 049](DECISIONS.md#049--merge-underlay-lane-points-that-are-too-close-to-sew).
 - [File versions](STITCH_VISUALIZATION.md#file-format) keep schema 1 read-only. Projects through v7 load with all colors visible. Embedded v8 adds a count and 1–32 hidden RGB triples. Reset separation for v7 readers. Embedded v9 adds the minimum color width and is written only when it is on. Reset it for v8 readers. Files without it must keep their exact bytes.
+- Embedded v10 has the v9 fields, allows width 0 and selects the distinct color rule. Embedded v7 to v9 keep weighted median cut, because their hidden RGB values depend on its palette. Never change either rule for existing versions. A better rule needs another version. See [decision 055](DECISIONS.md#055--keep-different-colors-apart).
 
 ## Reference images
 

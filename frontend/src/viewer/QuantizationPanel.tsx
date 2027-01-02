@@ -1,4 +1,4 @@
-import { Eye, RotateCcw } from "lucide-react";
+import { Eye, Palette, RotateCcw } from "lucide-react";
 import { enhanced } from "./enhancement";
 import type { ImageTool } from "./ImageEditor";
 import { isColorWidth, validColorLimit } from "./imageGeometry";
@@ -7,7 +7,7 @@ import { colorWidths, type ColorWidth } from "./reference";
 export function QuantizationPanel({ tool }: { tool: ImageTool }) {
   const { draft, set, enhancement } = tool;
   const { image, mode, original } = draft;
-  const { maxColors, minColorWidth } = image;
+  const { maxColors, minColorWidth, distinctColors } = image;
   const { palette, cleaned } = enhancement;
   const limit = maxColors ?? 8;
   function update(next?: number) {
@@ -16,6 +16,7 @@ export function QuantizationPanel({ tool }: { tool: ImageTool }) {
       image: {
         ...image,
         maxColors: next,
+        distinctColors: next ? true : undefined,
         hiddenColors: next ? image.hiddenColors : undefined,
         minColorWidth: next ? minColorWidth : undefined,
       },
@@ -91,6 +92,21 @@ export function QuantizationPanel({ tool }: { tool: ImageTool }) {
           </div>
         </div>
       </fieldset>
+      {maxColors && !distinctColors && (
+        <>
+          <p>
+            This project uses the earlier color rule, which can give clearly
+            different colors the same color. Changing the limit also switches to
+            the current rule. Hidden colors may reappear.
+          </p>
+          <button
+            disabled={draft.colorInput !== undefined}
+            onClick={() => update(maxColors)}
+          >
+            <Palette /> Keep different colors apart
+          </button>
+        </>
+      )}
       {palette && (
         <>
           <h4 aria-live="polite">

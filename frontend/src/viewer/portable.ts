@@ -8,13 +8,15 @@ import {
   validColorLimit,
   validSeparation,
   validCleanup,
+  validColorRule,
   isColorWidth,
   rgbBytes,
 } from "./imageGeometry";
 import { controls, enhanced, neutral, validEnhancement } from "./enhancement";
 
-const headers = [0, 0, 52, 80, 120, 122, 128, 129, 130, 131] as const;
+const headers = [0, 0, 52, 80, 120, 122, 128, 129, 130, 131, 131] as const;
 function version(image: Reference) {
+  if (image.distinctColors) return 10;
   if (image.minColorWidth) return 9;
   if (image.hiddenColors) return 8;
   if (image.maxColors !== undefined) return 7;
@@ -59,6 +61,7 @@ export async function portableSnapshot(
   const { raster, x, y, width, opacity, visible } = image;
   if (!validSeparation(image)) throw Error("Invalid color separation.");
   if (!validCleanup(image)) throw Error("Invalid minimum color width.");
+  if (!validColorRule(image)) throw Error("Invalid color rule.");
   const headerBytes = headerSize(image);
   const prefix = new Uint8Array(headerBytes);
   prefix.set(magic);
@@ -115,7 +118,8 @@ export async function portableSnapshot(
     prefix[129] = image.hiddenColors.length;
     prefix.set(image.hiddenColors.flatMap(rgbBytes), 130);
   }
-  // Last header byte in version 9. A zero hidden count is allowed there.
+  // Last header byte in versions 9 and 10. A zero hidden count is allowed there,
+  // and in version 10 a zero width means Off.
   if (image.minColorWidth) prefix[headerBytes - 1] = image.minColorWidth;
   // The native writer validates the original and fills the CRC before replacement.
   const packet = new Uint8Array(
@@ -205,7 +209,9 @@ export async function unpackProject(
     : undefined;
   if (hiddenColors?.some((hex, i) => i > 0 && hex <= hiddenColors[i - 1]!))
     throw Error("Invalid color separation.");
-  const minColorWidth = base === 131 ? bytes[headerBytes - 1] : undefined;
+  const distinctColors = bytes[8] === 10 || undefined;
+  const width = base === 131 ? bytes[headerBytes - 1] : undefined;
+  const minColorWidth = distinctColors && !width ? undefined : width;
   if (minColorWidth !== undefined && !isColorWidth(minColorWidth))
     throw Error("Invalid minimum color width.");
   const transform =
@@ -234,6 +240,7 @@ export async function unpackProject(
       maxColors,
       hiddenColors,
       minColorWidth,
+      distinctColors,
       raster,
       x: header.getFloat64(24, true),
       y: header.getFloat64(32, true),

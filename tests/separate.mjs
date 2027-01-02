@@ -86,7 +86,7 @@ export function separationChecks({
     await apply();
     await saveAs("reset-separation");
     record(
-      "Reset returns to v7",
+      "Reset removes the hidden colors",
       true,
       get("reset-separation.stitchos").equals(get("colors.stitchos")),
     );
@@ -113,7 +113,7 @@ export function separationChecks({
     await faint();
     await saveAs("reset-cleaned");
     record(
-      "Reset returns to v8",
+      "Reset removes the minimum width",
       true,
       get("reset-cleaned.stitchos").equals(get("separated.stitchos")),
     );
@@ -176,7 +176,7 @@ export function separationChecks({
       assert.deepEqual(await layerSamples(), [0, 255, 255]);
       record(
         "Counts with minimum width Off",
-        [446744, 65083, 263707, 239996],
+        [96544, 353215, 325763, 240008],
         await layerCounts(),
       );
       if (capture) await screenshot("separation-all");
@@ -214,18 +214,19 @@ export function separationChecks({
     );
     await saveAs("separated");
     const recovery = get("separated.stitchos");
-    assert.equal(recovery[8], 8);
+    assert.equal(recovery[8], 10);
+    assert.equal(recovery[133], 0);
     assert.equal(recovery[129], 1);
     assert.ok(recovery.subarray(52, 129).equals(saved.subarray(52, 129)));
     record(
-      "v8 original and workspace retained",
+      "Hidden color keeps original and workspace",
       true,
-      recovery.subarray(133).equals(saved.subarray(129)),
+      recovery.subarray(134).equals(saved.subarray(131)),
     );
     assert.equal(
       recovery.readUInt32LE(48),
       crc32(
-        recovery.subarray(52, 133 + source.length),
+        recovery.subarray(52, 134 + source.length),
         crc32(recovery.subarray(0, 48)),
       ),
     );
@@ -252,7 +253,7 @@ export function separationChecks({
     await press("Color Separation");
     record(
       "Counts at minimum width 3",
-      [447577, 61429, 263723, 242801],
+      [94781, 352163, 325785, 242801],
       await layerCounts(),
     );
     await apply(width);
@@ -270,13 +271,13 @@ export function separationChecks({
     );
     await saveAs("cleaned");
     const saved = get("cleaned.stitchos");
-    assert.equal(saved[8], 9);
+    assert.equal(saved[8], 10);
     assert.equal(saved[133], 3);
     assert.ok(saved.subarray(52, 133).equals(prior.subarray(52, 133)));
     record(
-      "v9 original and workspace retained",
+      "Minimum width keeps original and workspace",
       true,
-      saved.subarray(134).equals(prior.subarray(133)),
+      saved.subarray(134).equals(prior.subarray(134)),
     );
     assert.equal(
       saved.readUInt32LE(48),
