@@ -10,6 +10,8 @@ pub const TRANSPARENT: u8 = u8::MAX;
 /// The faintest alpha that a trace keeps. A soft edge covers its pixels partly,
 /// so this puts the boundary where the shape covers half of a pixel.
 const SOLID: u8 = 128;
+/// Any other solid color in a trace. A palette has at most 32 colors.
+const OTHER: u8 = TRANSPARENT - 1;
 
 pub struct Separation {
     pub limit: u8,
@@ -99,12 +101,12 @@ impl Separation {
             .iter()
             .zip(pixels.as_raw().as_chunks::<4>().0)
             .map(|(&label, pixel)| {
-                if label != color {
+                if pixel[3] < SOLID {
+                    faint += u32::from(label == color);
                     return TRANSPARENT;
                 }
-                if pixel[3] < SOLID {
-                    faint += 1;
-                    return TRANSPARENT;
+                if label != color {
+                    return OTHER;
                 }
                 solid = true;
                 label

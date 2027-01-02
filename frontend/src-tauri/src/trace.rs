@@ -16,6 +16,8 @@ const MAX_WORK: u64 = 2_000_000_000;
 /// Split conflicts at their farthest corner first, then restore them fully.
 const GENTLE_ROUNDS: usize = 16;
 const MAX_ROUNDS: usize = 64;
+/// A thread is about 0.4 mm wide, so stitches close a smaller hole anyway.
+const PINHOLE_MM2: f64 = 0.1;
 /// Side of a search cell in pixels.
 const CELL: usize = 16;
 
@@ -52,6 +54,8 @@ pub struct Traced {
     pub ignored: u32,
     /// Sections kept closer to the pixels so that no boundary crosses.
     pub repaired: u32,
+    /// See-through holes that were too small to keep.
+    pub filled: u32,
 }
 
 /// Number the connected areas of a color from 1 in reading order. Zero marks
@@ -104,6 +108,53 @@ fn areas(labels: &[u8], width: usize, color: u8) -> (Vec<u32>, Vec<u32>) {
         }
     }
     (plane, counts)
+}
+
+/// Add see-through holes that `tiny` accepts to the area around them. Returns
+/// the area of each filled hole. Anything else inside, the edge of the crop or
+/// a second area beside it keeps a hole open, so areas never join.
+fn fill_pinholes(
+    labels: &[u8],
+    width: usize,
+    plane: &mut [u32],
+    counts: &mut [u32],
+    tiny: impl Fn(u32) -> bool,
+) -> Vec<u32> {
+    const OPEN: u32 = u32::MAX;
+    let (gaps, sizes) = areas(labels, width, TRANSPARENT);
+    let mut owners: Vec<_> = sizes
+        .iter()
+        .map(|&n| if tiny(n) { 0 } else { OPEN })
+        .collect();
+    for (i, &gap) in gaps.iter().enumerate() {
+        if gap == 0 || owners[gap as usize - 1] == OPEN {
+            continue;
+        }
+        let x = i % width;
+        let owner = &mut owners[gap as usize - 1];
+        for next in [
+            (x > 0).then(|| i - 1),
+            (x + 1 < width).then_some(i + 1),
+            i.checked_sub(width),
+            Some(i + width).filter(|&n| n < labels.len()),
+        ] {
+            match next {
+                Some(n) if gaps[n] == gap => {}
+                Some(n) if plane[n] > 0 && (*owner == 0 || *owner == plane[n]) => {
+                    *owner = plane[n];
+                }
+                _ => *owner = OPEN,
+            }
+        }
+    }
+    for (id, &gap) in plane.iter_mut().zip(&gaps) {
+        if gap > 0 && owners[gap as usize - 1] != OPEN {
+            *id = owners[gap as usize - 1];
+            counts[*id as usize - 1] += 1;
+        }
+    }
+    owners.retain(|&n| n != OPEN);
+    owners
 }
 
 #[derive(Clone, Copy)]
@@ -700,14 +751,23 @@ pub fn trace(
         return Err("Invalid trace settings.");
     }
     let height = labels.len() / width;
-    let (plane, counts) = areas(labels, width, color);
+    let (mut plane, mut counts) = areas(labels, width, color);
     // An area of exactly the minimum stays, whatever the scale rounds to.
     let pixel = scale[0] * scale[1] * (1. + 1e-9);
+    // Without a smallest area the outline stays exact.
+    let pinhole = PINHOLE_MM2.min(min_area_mm2);
+    let filled = if pixel < pinhole && labels.contains(&TRANSPARENT) {
+        let tiny = |n: u32| f64::from(n) * pixel < pinhole;
+        fill_pinholes(labels, width, &mut plane, &mut counts, tiny)
+    } else {
+        Vec::new()
+    };
     let kept = |id: u32| f64::from(counts[id as usize - 1]) * pixel >= min_area_mm2;
     let total = (1..=counts.len() as u32).filter(|&id| kept(id)).count();
     if total > MAX_AREAS {
         return Err(TOO_MANY_AREAS);
     }
+    let filled = filled.into_iter().filter(|&id| kept(id)).count() as u32;
     let source = boundaries(&plane, width, kept)?;
     drop(plane);
     // Every boundary keeps at least three corners. Refuse before the work.
@@ -726,6 +786,7 @@ pub fn trace(
         areas: Vec::with_capacity(total),
         ignored: (counts.len() - total) as u32,
         repaired,
+        filled,
     };
     // Reading order meets each exterior before its holes, but areas interleave.
     let mut index = vec![u32::MAX; counts.len()];
@@ -909,6 +970,66 @@ mod tests {
         // Exactly the minimum stays, although 0.1 x 0.3 x 4 is not exact.
         assert_eq!(run(0.12, [0.1, 0.3]), (1, 3));
         assert_eq!(run(5., [1., 1.]), (0, 4));
+    }
+
+    #[test]
+    fn only_tiny_see_through_holes_are_filled() {
+        // '#' is the traced color, 'o' another one and '.' see-through.
+        let run = |rows: &[&str], min_area_mm2, side| {
+            let labels: Vec<u8> = rows
+                .iter()
+                .flat_map(|row| row.bytes())
+                .map(|b| match b {
+                    b'#' => 1,
+                    b'o' => 2,
+                    _ => TRANSPARENT,
+                })
+                .collect();
+            let options = Options {
+                min_area_mm2,
+                scale: [side; 2],
+                ..EXACT
+            };
+            let traced = trace(&labels, rows[0].len(), 1, options).unwrap();
+            let holes: usize = traced.areas.iter().map(|a| a.holes.len()).sum();
+            let size: i64 = traced.areas.iter().map(pixels).sum();
+            (traced.areas.len(), holes, traced.filled, size)
+        };
+        // The last pixel of a narrowing gap touches the rest at a corner only.
+        let tip = ["#######", "####.##", "###.###", "##..###", "#..####"];
+        assert_eq!(run(&tip, 1., 0.2), (1, 0, 1, 30));
+        assert_eq!(run(&tip, 0., 0.2), (1, 1, 0, 29));
+        // Two of them that touch each other.
+        let pair = ["####", "#.##", "##.#", "####"];
+        assert_eq!(run(&pair, 0.5, 0.2), (1, 0, 2, 16));
+        // A filled pixel helps its area to reach the smallest area.
+        let ring = ["###", "#.#", "###"];
+        assert_eq!(run(&ring, 0.085, 0.1), (1, 0, 1, 9));
+        // Below 0.1 mm² only, and never above the smallest area.
+        let two = ["#####", "#..##", "#####"];
+        assert_eq!(run(&two, 0.5, 0.2), (1, 0, 1, 15));
+        assert_eq!(run(&two, 0.5, 0.05_f64.sqrt()), (1, 1, 0, 13));
+        assert_eq!(run(&two, 0.09, 0.2), (1, 0, 1, 15));
+        assert_eq!(run(&two, 0.08, 0.2), (1, 1, 0, 13));
+        // Another color, an island and the edge of the crop keep a hole open.
+        for rows in [
+            ["######", "#.o###", "######"],
+            ["######", "#o.o##", "######"],
+            ["######", ".#####", "######"],
+            ["##.###", "######", "######"],
+        ] {
+            let (areas, _, filled, size) = run(&rows, 0.1, 0.1);
+            let count = rows.concat().matches('#').count() as i64;
+            assert_eq!((areas, filled, size), (1, 0, count), "{rows:?}");
+        }
+        let island = ["#####", "#...#", "#.#.#", "#...#", "#####"];
+        assert_eq!(run(&island, 0.1, 0.1), (1, 1, 0, 16));
+        // A slanted gap between two areas must not join them.
+        let slit = [".#####", "#.####", "##.###", "###.##", "####.#", "#####."];
+        assert_eq!(run(&slit, 0.1, 0.1), (2, 0, 0, 30));
+        // A hole in an ignored area is not reported.
+        let small = ["###...", "#.#...", "###..."];
+        assert_eq!(run(&small, 0.2, 0.1), (0, 0, 0, 0));
     }
 
     /// Check a result without the code that produced it: distance both ways,
@@ -1246,7 +1367,11 @@ mod tests {
         let mut seed = 41;
         let mut draw = |f: &mut dyn FnMut(usize, usize, &mut u32) -> bool| -> Vec<u8> {
             (0..w * h)
-                .map(|i| u8::from(f(i % w, i / w, &mut seed)))
+                .map(|i| match f(i % w, i / w, &mut seed) {
+                    true => 1,
+                    // See-through, so that tiny holes are looked for as well.
+                    false => TRANSPARENT,
+                })
                 .collect()
         };
         let disc = |x: usize, y: usize| x.abs_diff(1024).pow(2) + y.abs_diff(2048).pow(2);
@@ -1268,6 +1393,7 @@ mod tests {
             ("tiles", draw(&mut |x, y, _| x % 32 < 24 && y % 32 < 24)),
             ("noise", draw(&mut |_, _, s| noise(s, 2) == 0)),
             ("sparse noise", draw(&mut |_, _, s| noise(s, 20) != 0)),
+            ("pinholes", draw(&mut |x, y, _| x % 2 == 0 || y % 2 == 0)),
             ("checkerboard", draw(&mut |x, y, _| (x + y) % 2 == 0)),
         ];
         // 100 mm wide. The last row asks for the largest result.
@@ -1286,7 +1412,7 @@ mod tests {
                 let time = start.elapsed();
                 let summary = result.map(|t| {
                     let points: usize = t.areas.iter().flat_map(rings).map(Vec::len).sum();
-                    (t.areas.len(), points, t.ignored, t.repaired)
+                    (t.areas.len(), points, t.ignored, t.repaired, t.filled)
                 });
                 #[cfg(target_os = "linux")]
                 print!("{} MiB more, ", memory::peak() - before);

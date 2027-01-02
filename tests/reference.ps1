@@ -112,6 +112,8 @@ try {
             $g.Clear([Drawing.Color]::Transparent)
             $g.DrawEllipse($pen,[Drawing.RectangleF]::new(30.3,20.6,52,52))
             $g.FillRectangle([Drawing.Brushes]::Black,[Drawing.RectangleF]::new(120.3,20.4,40.5,60.3))
+            # One missing pixel, which is no real opening.
+            $soft.SetPixel(140,50,[Drawing.Color]::Transparent)
             $soft.Save("$dir\soft.png",[Drawing.Imaging.ImageFormat]::Png)
         } finally { $pen.Dispose(); $g.Dispose(); $soft.Dispose() }
         # The logo of defect P3-1 in docs/PHASE_03_E2E_REPORT.md.

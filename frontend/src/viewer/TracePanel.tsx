@@ -117,6 +117,9 @@ export function TracePanel({ tool }: { tool: ImageTool }) {
                 {plural(result.faint, "pixel")} less than half opaque left out
               </span>
             )}
+            {result.filled > 0 && (
+              <span>{plural(result.filled, "tiny hole")} filled</span>
+            )}
             {result.repaired > 0 && (
               <span>
                 {plural(result.repaired, "section")} simplified less, so that no

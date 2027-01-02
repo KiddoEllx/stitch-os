@@ -332,7 +332,7 @@ Simplify each ring with Douglas–Peucker and measure distances in millimeters, 
 
 Limit one result to 20,000 areas and 100,000 points, and the corners before simplification to 4 million. Refuse early when the number of boundaries alone needs more points, since each keeps at least three. A budget of 2 billion comparisons covers the distance, crossing and side tests. These limits bound memory, time and drawing.
 
-Start with 1 mm² and 0.1 mm. Both are guesses to be tested on real designs. The smallest area never removes holes, since that would cover pixels of another color.
+Start with 1 mm² and 0.1 mm. Both are guesses to be tested on real designs. The smallest area never removes holes, since that would cover pixels of another color. Decision 058 makes one exception for tiny see-through holes.
 
 Keep the result out of the document. It is not an edit, so Apply, Undo, saving and recovery ignore it. Refuse the earlier color rule in Rust as well as in the panel. The panel only leads to the existing button that changes the rule.
 
@@ -343,3 +343,13 @@ Logos are often exported with soft edges on a transparent background. Step 4.1 t
 Leave out pixels with an alpha below 128 while tracing, before areas are found. On that wordmark a limit of 25% left the area 9% too large, 50% brought it within 1%, and 75% lost 10% and broke letters. The pixels are counted in the panel, because a thin line or a soft shadow can disappear with them.
 
 Change nothing else. Applying the limit to the color labels would change the look, the palette and the counts of saved projects, and would need a new file version. Placing the image on white would invent colors that the artwork does not have. A setting was rejected, because half a pixel is the geometric boundary and not a matter of taste. Positions between pixels belong to Step 4.4.
+
+## 058 · Fill tiny see-through holes while tracing
+
+Pixels join through their sides only, so the last pixel of a narrowing gap can become a hole of its own. Step 4.2 would turn it into a real hole of an editable object, and stitches would have to go around it.
+
+Fill a hole below 0.1 mm² when everything inside is less than half opaque. In letters and digits of four fonts at four sizes, traced at 600 px on 100 mm, all six false holes had one pixel (0.028 mm²) and the smallest real opening had 0.28 mm². A thread is about 0.4 mm wide, so a hole of this size is expected to close in sewing. That has not been tested on fabric.
+
+Keep the hole when it contains a solid pixel of another color, an island of the same color or the edge of the crop, or when more than one area surrounds it. Otherwise a slanted gap of one pixel could join two letters. Never fill above the smallest area. With a smallest area of 0 the trace stays exact.
+
+Using the smallest area itself as the limit was rejected, because 1 mm² would close small letters. A setting was rejected until a real design needs one.

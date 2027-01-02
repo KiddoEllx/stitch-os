@@ -14,6 +14,8 @@ export type Trace = Readonly<{
   repaired: number;
   // Pixels of the color that are less than half opaque.
   faint: number;
+  // See-through holes that were too small to keep.
+  filled: number;
 }>;
 
 // Starting values for a preview, not sewing recommendations.
@@ -30,12 +32,12 @@ export function traceValue(field: TraceField, text: string) {
 // into millimeters, with the same mapping that draws the image.
 export function readTrace(packet: ArrayBuffer, image: ImageView): Trace {
   const invalid = () => Error("Incomplete trace. Try again.");
-  if (packet.byteLength < 16 || packet.byteLength % 4) throw invalid();
+  if (packet.byteLength < 20 || packet.byteLength % 4) throw invalid();
   const data = new DataView(packet);
   const words = packet.byteLength / 4;
   const word = (i: number) => data.getUint32(4 * i, true);
   const count = word(0);
-  let next = 4;
+  let next = 5;
   const shapes: number[][] = [];
   let holes = 0,
     points = 0;
@@ -71,6 +73,7 @@ export function readTrace(packet: ArrayBuffer, image: ImageView): Trace {
     ignored: word(1),
     repaired: word(2),
     faint: word(3),
+    filled: word(4),
   };
 }
 

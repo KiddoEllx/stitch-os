@@ -202,8 +202,8 @@ struct Outline {
 }
 
 /// Trace the cached full-resolution labels. Little-endian u32 counts of areas,
-/// ignored areas, repaired sections and left-out faint pixels, then for each
-/// area its number of boundaries and their lengths, exterior first. All corners follow as u16
+/// ignored areas, repaired sections, left-out faint pixels and filled holes,
+/// then for each area its number of boundaries and their lengths, exterior first. All corners follow as u16
 /// pairs in source pixels from the top left of the crop.
 fn outline(
     cache: &mut Option<Processed>,
@@ -238,6 +238,7 @@ fn outline(
         traced.ignored,
         traced.repaired,
         faint,
+        traced.filled,
     ] {
         response.extend(n.to_le_bytes());
     }
@@ -650,6 +651,7 @@ mod tests {
         areas: Vec<(usize, i64)>,
         ignored: u32,
         faint: u32,
+        filled: u32,
         points: usize,
     }
 
@@ -660,7 +662,7 @@ mod tests {
             .iter()
             .map(|b| u32::from_le_bytes(*b))
             .collect();
-        let mut next = 4;
+        let mut next = 5;
         let mut shapes = Vec::new();
         for _ in 0..words[0] {
             let rings = words[next] as usize;
@@ -690,6 +692,7 @@ mod tests {
             areas,
             ignored: words[1],
             faint: words[3],
+            filled: words[4],
             points,
         }
     }
@@ -823,6 +826,41 @@ mod tests {
             assert_eq!(small, 180);
             assert_eq!(found.faint as usize, faint);
         }
+    }
+
+    #[test]
+    fn pinholes_in_a_logo_are_filled_but_real_openings_and_colors_stay() {
+        // A 600 px logo at 100 mm. Each pixel has 0.028 mm².
+        let black = image::Rgba([0, 0, 0, 255]);
+        let mut image = RgbaImage::from_fn(60, 40, |x, y| {
+            let inside = (5..55).contains(&x) && (5..35).contains(&y);
+            // An opening of 4 pixels, which is just above the cutoff.
+            let opening = (40..42).contains(&x) && (10..12).contains(&y);
+            if inside && !opening {
+                black
+            } else {
+                image::Rgba([0; 4])
+            }
+        });
+        image.put_pixel(10, 10, image::Rgba([0; 4]));
+        image.put_pixel(15, 10, image::Rgba([0, 0, 0, 90]));
+        image.put_pixel(20, 10, image::Rgba([255, 0, 0, 90]));
+        image.put_pixel(25, 10, image::Rgba([255, 0, 0, 255]));
+        let bytes = encoded(image, ImageFormat::Png);
+        let mut cache = None;
+        let mut run = |min_area_mm2| {
+            let options = Outline {
+                min_area_mm2,
+                pixel_mm: [1. / 6.; 2],
+                ..EXACT
+            };
+            let params = limited(60, 40, 2);
+            read(&outline(&mut cache, bytes.clone(), params, options).unwrap())
+        };
+        let exact = run(0.);
+        assert_eq!((&exact.areas[..], exact.filled), (&[(5, 1492)][..], 0));
+        let found = run(0.5);
+        assert_eq!((&found.areas[..], found.filled), (&[(2, 1495)][..], 3));
     }
 
     #[test]

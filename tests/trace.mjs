@@ -135,6 +135,7 @@ export async function traceColor({
       points: number(/([\d.,\s]+) points?\b/),
       ignored: number(/([\d.,\s]+) smaller areas? ignored/),
       faint: number(/([\d.,\s]+) pixels? less than half opaque/),
+      filled: number(/([\d.,\s]+) tiny holes? filled/),
     };
     assert.equal(rings.length, shown.areas + shown.holes);
     assert.equal(rings.flat().length, shown.points);
@@ -342,7 +343,7 @@ export async function traceColor({
   await capture("trace-soft");
   record(
     "soft edges keep the true size",
-    [2, 1, true, true, 0],
+    [2, 2, true, true, 0],
     [
       soft.areas,
       soft.holes,
@@ -351,6 +352,26 @@ export async function traceColor({
       Math.round(ink.pixels - soft.faint - traced[0] - traced[1]),
     ],
     { traced, ideal, visible: ink.pixels, faint: soft.faint },
+  );
+
+  // At 50 mm the missing pixel of the bar has 0.0625 mm².
+  await mode("Transform");
+  await set("Image width (mm)", 50);
+  await mode("Color Separation");
+  const pinhole = [];
+  for (const area of ["0", "1"]) {
+    await settings(area, "0");
+    const { areas, holes, filled } = await run(ink.hex);
+    pinhole.push([areas, holes, filled]);
+  }
+  await capture("trace-pinhole");
+  record(
+    "a pinhole is filled and the ring stays open",
+    [
+      [2, 2, 0],
+      [2, 1, 1],
+    ],
+    pinhole,
   );
 
   // The logo of defect P3-1.
