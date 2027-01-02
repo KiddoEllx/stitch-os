@@ -28,6 +28,7 @@ import {
 } from "./imageGeometry";
 import type { useReference } from "./useReference";
 import type { useEnhancement } from "./useEnhancement";
+import type { useTrace } from "./useTrace";
 import type { Channel } from "./enhancement";
 import { EnhancementPanel } from "./EnhancementPanel";
 import { BackgroundPanel } from "./BackgroundPanel";
@@ -71,6 +72,7 @@ export type ImageTool = {
   cancel: () => void;
   blocked: boolean;
   enhancement: ReturnType<typeof useEnhancement>;
+  trace: ReturnType<typeof useTrace>;
 };
 const number = (n: number) => Number(n.toPrecision(7));
 const measure = (n: number) => (n < 0.001 ? number(n) : Number(n.toFixed(3)));

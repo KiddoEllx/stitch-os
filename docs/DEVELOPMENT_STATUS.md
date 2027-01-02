@@ -1,20 +1,22 @@
 # Development status | 2027-01-02
 
-**Phase 03 — Image Processing**
+**Phase 04 — Smart Vectorization**
 
-**Step 3.9 — Non-destructive thin color cleanup**, followed by **Satin underlay** and **Tatami underlay**, brought forward from Phase 06
+**Step 4.1 — Trace one color into an outline preview**, complete in software. **Its Windows desktop check has not been run.**
 
-**[Phase 03 review](PHASE_03_E2E_REPORT.md): ready for Phase 04** for software development. The color quantization defect that held it is fixed. Phase 04 is not authorized yet.
+Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami underlay were brought forward from Phase 06.
 
 **Application version 0.1.0**
 
-Checks for Tatami underlay and every earlier step are in the [verification log](history/VERIFICATION_LOG.md).
+Checks for every earlier step are in the [verification log](history/VERIFICATION_LOG.md).
 
 ## Scope implemented
 
-- A correction to Step 3.7 [keeps clearly different colors apart](STITCH_VISUALIZATION.md#color-quantization) when colors are limited, which fixes defect P3-1. New limits are saved in [version 10](STITCH_VISUALIZATION.md#file-format). Projects in versions 7 to 9 keep their earlier rule, look and bytes until the user changes the limit or presses **Keep different colors apart**. No dependency, stitch, plan, DST or database changes. See [verification](#color-rule-verification) and decision 055.
+- Step 4.1 adds [Trace color](STITCH_VISUALIZATION.md#trace-color) to Edit Image → Color Separation. It outlines one color over the image, with holes, in design millimeters. Smallest area and Simplification are the only settings. Images with the earlier color rule are refused with an explanation. The preview creates no objects, stitches, threads, Undo entries or saved data. `reference.ps1` gained `-Trace`. No dependency, file format, plan, DST or database changes. See [verification](#step-41-verification) and decision 056.
 
-- The [Phase 03 review](PHASE_03_E2E_REPORT.md) tested Steps 3.1 to 3.9 together on Windows. Everything worked except one defect: [limiting colors can give different shapes the same color](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors). The review recorded it without fixing it. `reference.ps1` gained `-Combined` and `-Versions`. No application code, format or dependency changed. See [verification](#phase-03-review-verification) and decision 054.
+- A correction to Step 3.7 [keeps clearly different colors apart](STITCH_VISUALIZATION.md#color-quantization) when colors are limited, which fixes defect P3-1. New limits are saved in [version 10](STITCH_VISUALIZATION.md#file-format). Projects in versions 7 to 9 keep their earlier rule, look and bytes until the user changes the limit or presses **Keep different colors apart**. No dependency, stitch, plan, DST or database changes. See [verification](history/VERIFICATION_LOG.md#color-rule-verification) and decision 055.
+
+- The [Phase 03 review](PHASE_03_E2E_REPORT.md) tested Steps 3.1 to 3.9 together on Windows. Everything worked except one defect: [limiting colors can give different shapes the same color](PHASE_03_E2E_REPORT.md#p3-1-color-quantization-merges-distinct-colors). The review recorded it without fixing it. `reference.ps1` gained `-Combined` and `-Versions`. No application code, format or dependency changed. See [verification](history/VERIFICATION_LOG.md#phase-03-review-verification) and decision 054.
 
 - A correction after Tatami underlay warns when Fill rows miss a part of the area, such as a narrow arm between two rows. No stitches, files, formats or frontend code change. See [verification](history/VERIFICATION_LOG.md#fill-underlay-coverage-warning) and decision 053.
 
@@ -111,34 +113,35 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
-## Color rule verification
+## Step 4.1 verification
 
-Run on 2027-01-01 and 2027-01-02 on Windows 10 (build 19045), on branch `review/phase-03`, with uncommitted changes.
+Checked on 2027-01-02 in a Linux container. **The Windows check `.\tests\reference.ps1 -Trace` has not been run.** The Windows computer could not be reached from the session.
 
-- **The defect is gone in the images of the review.** At a limit of 4 the flat logo shows navy `#030381` and turquoise `#1ED3BB`. Before, both were `#1ABFB5`. Both JPEG scans separate them from a limit of 3, against 7 before. With the background removed, orange is `#FE6D47` at a limit of 4 instead of grey-green. A navy square of only 20 × 20 px also keeps its color from a limit of 4.
-- **The earlier rule is unchanged.** The committed and the new code gave identical pixels at every limit from 2 to 32 on seven images. Files of versions 1 to 9 opened and saved to identical bytes in the desktop app. Screenshots of versions 6 to 9 match those of the review, apart from the cursor position.
-- `reference.ps1 -Combined -Versions` passed: three shapes in three colors, the same pixels after save, recovery and reopening, and both DST files equal to their plans. Evidence is in `.tools/reference-f29c4a28f6f04be295fadf3eef8d50d4`.
-- `reference.ps1 -Separate` and `-Quantize` passed. Evidence is in `.tools/reference-2cad4d696d084490908c3b9c3ececef1` and `.tools/reference-7cadc33905794b918e6b22d0a95d656d`. The expected pixel counts in `separate.mjs` changed with the palette. The orange rectangle and the navy ring match their drawn areas apart from blended edges.
-- The average color error (RMS) was never higher than before in the logos and scans at the tested limits from 2 to 16. On a synthetic gradient and gray ramp it was at most 5% higher, and often lower.
-- At 8,388,608 random pixels in a development build, the new rule took 1.4 s at 8 colors and 2.8 s at 32, against 1.1 s and 3.2 s. Single measurements.
-- All 169 frontend and 36 Rust tests passed (one optional Rust timing is ignored), with ESLint, Prettier, TypeScript, the Vite build, cargo fmt, Clippy and Ruff. On 2027-01-02 they passed again, together with all 680 Python tests and pip check.
-- **Keep different colors apart works in the desktop app.** On 2027-01-02 `reference.ps1 -Combined -Versions` passed with a new check on one project each of versions 7, 8 and 9. The button and Apply gave a version 10 file that differs only in the version, checksum and added zero bytes. Undo and save restored the exact earlier file. The upgraded pixels were the same after reopening. Evidence is in `.tools/reference-fa3c4ecc6a61413faeff15bbc3614600`.
-- **The upgrade can show hidden colors again**, as the panel warns. The version 8 project has one hidden color. After the upgrade it looks exactly like the version 7 project, which has none.
-- The pixel hash in `imageEdit.mjs` now always reads on the CPU. Chromium can move a canvas from the GPU after several reads, which changed 17 of 4.7 million bytes by one level and made equal images look different. Only the test was affected.
-- **Limitations:** a limit below the number of different colors still merges some. At high limits a noisy flat area can still split into shades, for example 11 at a limit of 32 in the unfiltered scan, with 84% in the largest. Older builds refuse version 10 files.
-- **The owner confirmed on 2027-01-02 that their own images look right** with limited colors. The images and limits they used were not recorded.
-- **Not checked:** Windows 11 and a release build. No automated check uses real photos or scans. `-Quantize` and `-Separate` were not repeated on 2027-01-02, because the application code had not changed since they passed.
+The desktop scenario `tests/trace.mjs` ran on Linux instead: the real interface in headless Chromium and the real Rust image commands, behind a temporary replacement for the Tauri window and its IPC. The images of `reference.ps1` were redrawn with Pillow. This does not show that WebView2, the real IPC, the window or GDI+ behave the same. All 17 recorded checks passed.
 
-## Phase 03 review verification
+| Check | Result |
+| --- | --- |
+| 10 × 10 square with a 4 × 4 hole | 84 pixels, one area, one hole |
+| Pixels that touch at a corner | Two areas |
+| Traced area with both settings at 0 | Equals the pixel count for 300 random planes, and for every color of the redrawn `large.jpg` at limits of 4, 8 and 32 |
+| Known corners in mm | Crop, 90°, 30°, either flip and both flips: within 1e-13 mm. The outline lies within 1e-5 mm of the drawn image |
+| Flat logo, limit 4 | Navy and orange: one area each. **Turquoise: one large area and three slivers of 199, 79 and 79 pixels** from the blended edge of the navy bar. The default 1 mm² leaves one sliver. A minimum color width of 3 leaves one area for each color |
+| Noisy scan of `-Combined`, its crop, Median 100%, width 5, limit 4 | One area each for turquoise, navy and orange, nothing extra |
+| Simplification | 1,500 random shapes at five tolerances: within the tolerance, no crossings, holes inside. GEOS separately found no invalid or overlapping polygon in 4,801 areas with 1,102 holes |
+| Empty, full and noisy planes | End with a result or a message that names the setting to change |
+| Earlier color rule | Explained and not traced. Nothing switched, project bytes unchanged |
+| Preview only | No unsaved mark, Undo entry or saved byte after tracing |
+| 8,388,608 pixels | First preview 3.3 s. Each trace 0.12 to 0.17 s from click to outline. Longest frame 59 ms. Peak memory rose from 131 to 132 MiB. No trace repeated noise reduction, removal or quantization |
 
-Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The [report](PHASE_03_E2E_REPORT.md) has the table for each step, the evidence paths and all measurements.
+One image review read the full diff and found no wrong geometry or data loss. Its three findings are fixed:
 
-- `phase02.ps1 -NativeOnly`, the seven existing `reference.ps1` switches and the new combined scenario passed, each with clean backend shutdowns.
-- In the combined scenario the original image stayed byte-identical through embedding, saving, autosave and recovery. Both DST files matched their plans in the independent readers.
-- One real file from each container version, 1 to 9, opened and saved to identical bytes.
-- The 100,000-stitch save took 6.5 s, against 33.5 s in Phase 02. A change of an image adjustment at the pixel limit took up to 11.9 s.
-- At the end, all 680 Python, 167 frontend and 32 Rust tests passed (one optional Rust timing is ignored), with pip check, Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, check and Clippy.
-- **Not checked:** a real machine, fabric, real photos, Windows 11, a release build, and the Tatami underlay choices in the desktop app.
+- The work limit did not count the crossing and side tests. Many holes beside a long edge could hold up later previews. All of them now count, and hopeless traces are refused first.
+- A late answer could appear after changing a setting and changing it back, or after closing and reopening the editor. Any change now discards it.
+- The test for cached image steps could pass after a rebuild. It now plants values that a rebuild would replace.
+
+Final checks: 680 Python, 187 frontend and 52 Rust tests passed, with 3 Rust timings run separately on request. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
+
+Not checked: the Windows run, a release build, real photographs and scans, and the two starting values on real designs. Nothing was sewn.
 
 ## Repository maintenance
 
@@ -151,6 +154,7 @@ Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The 
 
 ## Known issues and unverified work
 
+- Trace color has not been tried in the Windows app. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
 - The repository has no files saved by older builds for container versions 2 to 10, so CI cannot check that they still open. The review used local files.
 - npm 10 failed during initial peer resolution. npm 11 via npm exec succeeded. npm reported zero vulnerabilities at install time and warned about ESLint 9 end of support.
 - Starlette warned about its HTTPX TestClient adapter. The locked combination passed. Review the adapter and lint stack before updating dependencies.
@@ -166,6 +170,8 @@ Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The 
 
 ## Next planned work
 
-Phase 03 is complete. The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is Phase 04, starting with the proposed Step 4.1. It is not authorized yet.
+Run `.\tests\reference.ps1 -Trace` on Windows to finish the check of Step 4.1. Close STITCH OS first, keep Windows unlocked and leave the mouse and keyboard alone.
+
+The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is the proposed Step 4.2, which creates editable objects from the preview. It is not authorized yet.
 
 Try a Tatami underlay in the Windows app before relying on it there. A sew-out of the [columns](SATIN_STITCH_ENGINE.md#underlay) and [fills](TATAMI_FILL_ENGINE.md#underlay) is needed before the starting values can be trusted. Further work awaits separate authorization.

@@ -23,6 +23,7 @@ import {
 } from "../portable";
 import { blankReplay } from "../replay";
 import { useEnhancement } from "../useEnhancement";
+import { useTrace } from "../useTrace";
 import { ImageEditor, previewImage, type ImageDraft } from "../ImageEditor";
 import type { useReference } from "../useReference";
 
@@ -424,7 +425,14 @@ function renderEditor(initial: ImageDraft = { image, mode: "Enhance" }) {
     );
     return (
       <ImageEditor
-        tool={{ draft, set, cancel, blocked: false, enhancement }}
+        tool={{
+          draft,
+          set,
+          cancel,
+          blocked: false,
+          enhancement,
+          trace: useTrace(draft.image),
+        }}
         session={session}
         done={vi.fn()}
       />

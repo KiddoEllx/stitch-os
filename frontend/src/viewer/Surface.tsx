@@ -615,6 +615,24 @@ export function Surface({
               </g>
             </svg>
           )}
+          {imageTool?.draft.mode === "Color Separation" &&
+            imageTool.trace.path && (
+              <svg className="outlines trace" aria-hidden="true">
+                <g
+                  transform={`translate(${origin.x} ${origin.y}) scale(${c.scale} ${-c.scale})`}
+                >
+                  <path
+                    className="outline-edge"
+                    style={{ strokeWidth: 4 / c.scale }}
+                    d={imageTool.trace.path}
+                  />
+                  <path
+                    style={{ strokeWidth: 2 / c.scale }}
+                    d={imageTool.trace.path}
+                  />
+                </g>
+              </svg>
+            )}
           {imageTool ? (
             !checker &&
             imageTool.draft.mode !== "Enhance" && (

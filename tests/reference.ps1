@@ -1,8 +1,8 @@
 # Windows only. Draw original local fixtures and run the editor in a fresh profile.
-param([switch]$Portable,[switch]$Transform,[switch]$Enhance,[switch]$Noise,[switch]$Background,[switch]$Quantize,[switch]$Separate,[switch]$Combined,[string]$Versions)
+param([switch]$Portable,[switch]$Transform,[switch]$Enhance,[switch]$Noise,[switch]$Background,[switch]$Quantize,[switch]$Separate,[switch]$Combined,[switch]$Trace,[string]$Versions)
 $ErrorActionPreference = 'Stop'
-if ([int]$Transform.IsPresent + [int]$Enhance.IsPresent + [int]$Noise.IsPresent + [int]$Background.IsPresent + [int]$Quantize.IsPresent + [int]$Separate.IsPresent + [int]$Combined.IsPresent -gt 1) { throw 'Run -Transform, -Enhance, -Noise, -Background, -Quantize, -Separate and -Combined separately.' }
-$palette = $Quantize -or $Separate
+if ([int]$Transform.IsPresent + [int]$Enhance.IsPresent + [int]$Noise.IsPresent + [int]$Background.IsPresent + [int]$Quantize.IsPresent + [int]$Separate.IsPresent + [int]$Combined.IsPresent + [int]$Trace.IsPresent -gt 1) { throw 'Run -Transform, -Enhance, -Noise, -Background, -Quantize, -Separate, -Combined and -Trace separately.' }
+$palette = $Quantize -or $Separate -or $Trace
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
     $run = 'reference-' + [guid]::NewGuid().ToString('N')
@@ -88,7 +88,35 @@ try {
         }
         [IO.File]::WriteAllBytes("$dir\broken.png",$jpeg[0..100])
     } finally { $stream.Dispose(); $g.Dispose(); $portrait.Dispose() }
-    if ($Combined) {
+    if ($Trace) {
+        # Hard edges, so every corner lies on a known pixel.
+        $corners = [Drawing.Bitmap]::new(60,40)
+        $g = [Drawing.Graphics]::FromImage($corners)
+        $cream = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(244,239,226))
+        try {
+            $g.Clear($cream.Color)
+            $g.FillRectangle([Drawing.Brushes]::Navy,10,5,20,25)
+            $g.FillRectangle([Drawing.Brushes]::Navy,30,20,15,10)
+            $g.FillRectangle($cream,14,9,4,4)
+            $g.FillRectangle([Drawing.Brushes]::OrangeRed,48,4,4,4)
+            $g.FillRectangle([Drawing.Brushes]::LightSeaGreen,48,32,4,4)
+            $corners.Save("$dir\corners.png",[Drawing.Imaging.ImageFormat]::Png)
+        } finally { $cream.Dispose(); $g.Dispose(); $corners.Dispose() }
+        # The logo of defect P3-1 in docs/PHASE_03_E2E_REPORT.md.
+        $flat = [Drawing.Bitmap]::new(1000,600)
+        $g = [Drawing.Graphics]::FromImage($flat)
+        $g.SmoothingMode = 'AntiAlias'
+        $teal = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(29,211,187))
+        $orange = [Drawing.SolidBrush]::new([Drawing.Color]::FromArgb(255,108,70))
+        try {
+            $g.Clear([Drawing.Color]::FromArgb(244,239,226))
+            $g.FillRectangle($teal,[Drawing.RectangleF]::new(200.3,150.4,500.3,300.3))
+            $g.FillRectangle([Drawing.Brushes]::Navy,[Drawing.RectangleF]::new(60.3,200.4,80.3,200))
+            $g.FillEllipse($orange,760,210,180,180)
+            $flat.Save("$dir\logo.png",[Drawing.Imaging.ImageFormat]::Png)
+        } finally { $orange.Dispose(); $teal.Dispose(); $g.Dispose(); $flat.Dispose() }
+    }
+    if ($Combined -or $Trace) {
         # A scan with a dark border, three colors, a thin line and isolated specks.
         $scan = [Drawing.Bitmap]::new(2000,1200)
         $g = [Drawing.Graphics]::FromImage($scan)
@@ -135,11 +163,12 @@ try {
         & .\tests\desktop.ps1 -Evidence $dir -Audit combinedrecover -Viewer
         & .\tests\desktop.ps1 -Evidence $dir -Audit combinedlimit -Viewer
     }
+    if ($Trace) { & .\tests\desktop.ps1 -Evidence $dir -Audit trace -Viewer }
     if ($Versions) {
         foreach ($n in 1..9) { Copy-Item -LiteralPath (Join-Path $Versions "v$n.stitchos") -Destination $dir }
         & .\tests\desktop.ps1 -Evidence $dir -Audit versions -Viewer
     }
-    if ($palette) {
+    if ($Quantize -or $Separate) {
         $stage = if ($Separate) { 'separate' } else { 'quantize' }
         & .\tests\desktop.ps1 -Evidence $dir -Audit $stage -Viewer
         Remove-Item -LiteralPath "$dir\large.jpg"

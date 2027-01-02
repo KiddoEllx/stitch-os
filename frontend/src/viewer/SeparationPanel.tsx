@@ -1,5 +1,6 @@
 import { Eye, EyeOff, Palette, RotateCcw } from "lucide-react";
 import type { ImageTool } from "./ImageEditor";
+import { TracePanel } from "./TracePanel";
 
 export function SeparationPanel({ tool }: { tool: ImageTool }) {
   const { draft, set, enhancement } = tool;
@@ -120,6 +121,7 @@ export function SeparationPanel({ tool }: { tool: ImageTool }) {
       <button disabled={!hidden.length && !solo} onClick={() => update([])}>
         <RotateCcw /> Reset Color Separation
       </button>
+      <TracePanel tool={tool} />
     </>
   );
 }

@@ -4,7 +4,7 @@
 
 ## Decision
 
-**Ready for Phase 04** for software development, since 2 January 2027. The only blocking defect, P3-1, was fixed after the review. See [decision 055](DECISIONS.md#055--keep-different-colors-apart) and the [verification](DEVELOPMENT_STATUS.md#color-rule-verification). The owner then checked their own images and confirmed that the colors look right. The images and limits they used were not recorded. Starting Phase 04 still needs separate authorization.
+**Ready for Phase 04** for software development, since 2 January 2027. The only blocking defect, P3-1, was fixed after the review. See [decision 055](DECISIONS.md#055--keep-different-colors-apart) and the [verification](history/VERIFICATION_LOG.md#color-rule-verification). The owner then checked their own images and confirmed that the colors look right. The images and limits they used were not recorded. Starting Phase 04 still needs separate authorization.
 
 The rest of this report describes the code at the time of the review.
 

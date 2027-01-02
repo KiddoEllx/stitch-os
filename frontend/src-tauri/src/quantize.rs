@@ -252,7 +252,7 @@ pub fn apply(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use image::Rgba;
 
@@ -263,7 +263,7 @@ mod tests {
 
     // The logo of defect P3-1, with edges blended over one pixel. `grain` adds
     // repeatable noise of up to that many levels to every channel.
-    fn logo(navy_height: f64, grain: u32) -> RgbaImage {
+    pub(crate) fn logo(navy_height: f64, grain: u32) -> RgbaImage {
         let color = |x: f64, y: f64| {
             if (x - 850.).powi(2) + (y - 300.).powi(2) < 90_f64.powi(2) {
                 ORANGE
