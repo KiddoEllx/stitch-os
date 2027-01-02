@@ -102,6 +102,18 @@ try {
             $g.FillRectangle([Drawing.Brushes]::LightSeaGreen,48,32,4,4)
             $corners.Save("$dir\corners.png",[Drawing.Imaging.ImageFormat]::Png)
         } finally { $cream.Dispose(); $g.Dispose(); $corners.Dispose() }
+        # Soft edges on a transparent background, as logos are often exported.
+        # Black stays one color however GDI+ rounds the faint pixels.
+        $soft = [Drawing.Bitmap]::new(200,120)
+        $g = [Drawing.Graphics]::FromImage($soft)
+        $g.SmoothingMode = 'AntiAlias'
+        $pen = [Drawing.Pen]::new([Drawing.Color]::Black,8)
+        try {
+            $g.Clear([Drawing.Color]::Transparent)
+            $g.DrawEllipse($pen,[Drawing.RectangleF]::new(30.3,20.6,52,52))
+            $g.FillRectangle([Drawing.Brushes]::Black,[Drawing.RectangleF]::new(120.3,20.4,40.5,60.3))
+            $soft.Save("$dir\soft.png",[Drawing.Imaging.ImageFormat]::Png)
+        } finally { $pen.Dispose(); $g.Dispose(); $soft.Dispose() }
         # The logo of defect P3-1 in docs/PHASE_03_E2E_REPORT.md.
         $flat = [Drawing.Bitmap]::new(1000,600)
         $g = [Drawing.Graphics]::FromImage($flat)

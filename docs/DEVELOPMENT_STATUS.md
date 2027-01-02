@@ -2,7 +2,7 @@
 
 **Phase 04 — Smart Vectorization**
 
-**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed.
+**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed. The correction for soft edges passed it too.
 
 Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami underlay were brought forward from Phase 06.
 
@@ -11,6 +11,8 @@ Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami
 Checks for every earlier step are in the [verification log](history/VERIFICATION_LOG.md).
 
 ## Scope implemented
+
+- A correction to Step 4.1 leaves pixels below half opacity out of [traces](STITCH_VISUALIZATION.md#trace-color). Logos with soft edges on a transparent background no longer come out too large. Colors, appearance, saved projects, plans and DST did not change. See [verification](#step-41-correction-for-soft-edges) and decision 057.
 
 - Step 4.1 adds [Trace color](STITCH_VISUALIZATION.md#trace-color) to Edit Image → Color Separation. It outlines one color over the image, with holes, in design millimeters. Smallest area and Simplification are the only settings. Images with the earlier color rule are refused with an explanation. The preview creates no objects, stitches, threads, Undo entries or saved data. `reference.ps1` gained `-Trace`. No dependency, file format, plan, DST or database changes. See [verification](#step-41-verification) and decision 056.
 
@@ -113,6 +115,28 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 - [The Tests workflow](../.github/workflows/tests.yml) replaces the Pages deployment. It passed 495 Python, 140 frontend and 27 Rust tests on Windows, plus Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt and Clippy. Native desktop scripts are not part of it. See decision 045. Turning Pages off in the repository settings is still pending.
 
+## Step 4.1 correction for soft edges
+
+**On Windows**, the operator ran the extended `.\tests\reference.ps1 -Trace` on this correction. Both stages passed with clean shutdowns. This covers soft edges drawn by GDI+ in the real app.
+
+**In a Linux container**, the numbers below were measured on 2027-01-02, with the same replacement for the Tauri window as [below](#step-41-verification).
+
+| Check | Result |
+| --- | --- |
+| Look-alike wordmark, 600 px at 100 mm, transparent, simplification 0.15 mm | Area 0.6% too large, before 20%. Same 15 areas and 4 holes in the main color |
+| Ring of 60 and 44 px with soft edges, both settings at 0 | 1,310 pixels, true size 1,307. With the bar beside it, all visible pixels are 7% above the true size |
+| Cutoff | Alpha 128 is kept, 127 is left out, and left-out pixels join no areas |
+| Color that is faint everywhere | Refused with an explanation |
+| Opaque images | The logo, the scan, `large.jpg` and random planes keep their exact pixel counts |
+| Desktop scenario | All 18 recorded checks passed |
+| 8,388,608 pixels | Each trace 0.11 to 0.13 s from click to outline. No earlier step repeated |
+
+One image review read the full diff and found no defect in the product. It found one test that the earlier behavior would also have passed, which now checks the exact result.
+
+Final checks: 680 Python, 187 frontend and 54 Rust tests passed. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
+
+Not checked: the two real logos with this correction, and lines near one pixel in real artwork.
+
 ## Step 4.1 verification
 
 **On Windows**, the operator ran `.\tests\reference.ps1 -Trace` on `main` after the merge. Both stages, `reference` and `trace`, passed with clean shutdowns, and the DST movements of the plain design were as expected. This covers the real window, WebView2, IPC and the GDI+ images. The script does not judge speed. Its timings are in the evidence folder on that computer and were not read for this record.
@@ -154,7 +178,7 @@ Not checked: speed on Windows, a release build, real photographs and scans, and 
 
 ## Known issues and unverified work
 
-- Trace color has not been tried on real artwork. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
+- Trace color has been tried on two real logos, as a preview only. On a logo of 600 px at 100 mm, 0.1 mm kept pixel steps and 0.2 mm showed flat segments on curves. 0.15 mm was the best compromise and not smooth. Smooth curves belong to Step 4.4. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
 - The repository has no files saved by older builds for container versions 2 to 10, so CI cannot check that they still open. The review used local files.
 - npm 10 failed during initial peer resolution. npm 11 via npm exec succeeded. npm reported zero vulnerabilities at install time and warned about ESLint 9 end of support.
 - Starlette warned about its HTTPX TestClient adapter. The locked combination passed. Review the adapter and lint stack before updating dependencies.
@@ -170,7 +194,7 @@ Not checked: speed on Windows, a release build, real photographs and scans, and 
 
 ## Next planned work
 
-Try Trace color on real logos and scans in the Windows app, to judge the starting values of 1 mm² and 0.1 mm.
+Trace the 600 px logo again at 0.15 mm in the Windows app, to see what the soft edge correction changes on real artwork.
 
 The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is the proposed Step 4.2, which creates editable objects from the preview. It is not authorized yet.
 

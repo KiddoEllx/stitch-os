@@ -335,3 +335,11 @@ Limit one result to 20,000 areas and 100,000 points, and the corners before simp
 Start with 1 mm² and 0.1 mm. Both are guesses to be tested on real designs. The smallest area never removes holes, since that would cover pixels of another color.
 
 Keep the result out of the document. It is not an edit, so Apply, Undo, saving and recovery ignore it. Refuse the earlier color rule in Rust as well as in the panel. The panel only leads to the existing button that changes the rule.
+
+## 057 · Trace only pixels that are at least half opaque
+
+Logos are often exported with soft edges on a transparent background. Step 4.1 traced every pixel with any opacity, so each boundary lay up to one pixel outside the shape. A wordmark of 600 px at 100 mm came out 20% too large in area.
+
+Leave out pixels with an alpha below 128 while tracing, before areas are found. On that wordmark a limit of 25% left the area 9% too large, 50% brought it within 1%, and 75% lost 10% and broke letters. The pixels are counted in the panel, because a thin line or a soft shadow can disappear with them.
+
+Change nothing else. Applying the limit to the color labels would change the look, the palette and the counts of saved projects, and would need a new file version. Placing the image on white would invent colors that the artwork does not have. A setting was rejected, because half a pixel is the geometric boundary and not a matter of taste. Positions between pixels belong to Step 4.4.

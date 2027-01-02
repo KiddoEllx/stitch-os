@@ -7,6 +7,9 @@ use crate::{
 use image::RgbaImage;
 
 pub const TRANSPARENT: u8 = u8::MAX;
+/// The faintest alpha that a trace keeps. A soft edge covers its pixels partly,
+/// so this puts the boundary where the shape covers half of a pixel.
+const SOLID: u8 = 128;
 
 pub struct Separation {
     pub limit: u8,
@@ -72,18 +75,46 @@ impl Separation {
         })
     }
 
-    /// Outline one color from the labels, never from a rendered preview.
+    /// Outline one color from the labels, never from a rendered preview. Pixels
+    /// that are less than half opaque are left out and counted. `pixels` is the
+    /// upstream crop, whose alpha no later step changes.
     pub fn trace(
         &self,
-        width: usize,
+        pixels: &RgbaImage,
         color: [u8; 3],
         options: trace::Options,
-    ) -> Result<Traced, &'static str> {
+    ) -> Result<(Traced, u32), &'static str> {
+        if self.labels.len() != pixels.len() / 4 {
+            return Err("Invalid color separation.");
+        }
         let color = self
             .colors
             .binary_search(&color)
             .map_err(|_| "The image no longer has this color. Choose another one.")?;
-        trace::trace(&self.labels, width, color as u8, options)
+        let color = color as u8;
+        let mut faint = 0;
+        let mut solid = false;
+        let labels: Vec<_> = self
+            .labels
+            .iter()
+            .zip(pixels.as_raw().as_chunks::<4>().0)
+            .map(|(&label, pixel)| {
+                if label != color {
+                    return TRANSPARENT;
+                }
+                if pixel[3] < SOLID {
+                    faint += 1;
+                    return TRANSPARENT;
+                }
+                solid = true;
+                label
+            })
+            .collect();
+        if !solid {
+            return Err("Every pixel of this color is less than half opaque. Use an image with a more opaque shape.");
+        }
+        let traced = trace::trace(&labels, pixels.width() as usize, color, options)?;
+        Ok((traced, faint))
     }
 
     // Reuse the upstream crop's original alpha and invisible RGB on each pass.
@@ -223,6 +254,49 @@ mod tests {
         assert!(out
             .enumerate_pixels()
             .all(|(x, _, p)| (p[3] == 0) == (x < 5)));
+    }
+
+    #[test]
+    fn tracing_leaves_out_pixels_below_half_opacity() {
+        // Two solid squares of one color, joined by a faint bridge, and a
+        // second color that is faint everywhere.
+        let image = |bridge, other| {
+            RgbaImage::from_fn(9, 5, |x, y| match (x, y) {
+                (1..=3 | 5..=7, 1..=3) => Rgba([10, 0, 0, 255]),
+                (4, 2) => Rgba([10, 0, 0, bridge]),
+                (_, 4) => Rgba([90, 0, 0, other]),
+                _ => Rgba([0; 4]),
+            })
+        };
+        let options = trace::Options {
+            min_area_mm2: 0.,
+            tolerance_mm: 0.,
+            scale: [1.; 2],
+        };
+        let run = |image: RgbaImage, color, options| {
+            let planes = Separation::build(&mut image.clone(), 4, None, true).unwrap();
+            // Color Separation still counts every visible pixel.
+            assert_eq!(planes.counts, [19, 9]);
+            let traced = planes.trace(&image, [color, 0, 0], options);
+            traced.map(|(t, faint)| (t.areas.len(), t.ignored, faint))
+        };
+        assert_eq!(run(image(128, 1), 10, options), Ok((1, 0, 0)));
+        assert_eq!(run(image(127, 1), 10, options), Ok((2, 0, 1)));
+        assert_eq!(run(image(1, 1), 10, options), Ok((2, 0, 1)));
+        // Left-out pixels do not help an area to reach the smallest area.
+        let min_area_mm2 = 19.;
+        let large = trace::Options {
+            min_area_mm2,
+            ..options
+        };
+        assert_eq!(run(image(128, 1), 10, large), Ok((1, 0, 0)));
+        assert_eq!(run(image(127, 1), 10, large), Ok((0, 2, 1)));
+        assert_eq!(run(image(0x80, 128), 90, options), Ok((1, 0, 0)));
+        let faint = run(image(255, 127), 90, options).unwrap_err();
+        assert!(faint.contains("less than half opaque"));
+        let planes = Separation::build(&mut image(255, 255), 4, None, true).unwrap();
+        let other = RgbaImage::new(9, 4);
+        assert!(planes.trace(&other, [10, 0, 0], options).is_err());
     }
 
     // cargo test cleanup_at_the_pixel_limit -- --ignored --nocapture

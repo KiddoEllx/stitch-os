@@ -202,8 +202,8 @@ struct Outline {
 }
 
 /// Trace the cached full-resolution labels. Little-endian u32 counts of areas,
-/// ignored areas and repaired sections, then for each area its number of
-/// boundaries and their lengths, exterior first. All corners follow as u16
+/// ignored areas, repaired sections and left-out faint pixels, then for each
+/// area its number of boundaries and their lengths, exterior first. All corners follow as u16
 /// pairs in source pixels from the top left of the crop.
 fn outline(
     cache: &mut Option<Processed>,
@@ -222,8 +222,8 @@ fn outline(
         .separated
         .as_ref()
         .ok_or("Invalid color separation.")?;
-    let traced = planes.trace(
-        params.crop.width as usize,
+    let (traced, faint) = planes.trace(
+        entry.upstream(),
         outline.color,
         trace::Options {
             min_area_mm2: outline.min_area_mm2,
@@ -233,7 +233,12 @@ fn outline(
     )?;
     let mut response = Vec::new();
     let mut corners = Vec::new();
-    for n in [traced.areas.len() as u32, traced.ignored, traced.repaired] {
+    for n in [
+        traced.areas.len() as u32,
+        traced.ignored,
+        traced.repaired,
+        faint,
+    ] {
         response.extend(n.to_le_bytes());
     }
     for area in &traced.areas {
@@ -644,6 +649,7 @@ mod tests {
     struct Found {
         areas: Vec<(usize, i64)>,
         ignored: u32,
+        faint: u32,
         points: usize,
     }
 
@@ -654,7 +660,7 @@ mod tests {
             .iter()
             .map(|b| u32::from_le_bytes(*b))
             .collect();
-        let mut next = 3;
+        let mut next = 4;
         let mut shapes = Vec::new();
         for _ in 0..words[0] {
             let rings = words[next] as usize;
@@ -683,6 +689,7 @@ mod tests {
         Found {
             areas,
             ignored: words[1],
+            faint: words[3],
             points,
         }
     }
@@ -768,8 +775,54 @@ mod tests {
         });
         let total = found[0].areas.iter().map(|a| a.1).sum::<i64>();
         assert_eq!(total, i64::from(count));
+        assert_eq!(found[0].faint, 0);
         assert!(found[1].points * 2 < found[0].points + 9);
         found
+    }
+
+    #[test]
+    fn soft_edges_on_transparency_keep_the_true_size() {
+        // A ring of 30 and 22 px and a bar 2.4 px wide, as drawing programs
+        // export them: the alpha says how much of each pixel a shape covers.
+        let coverage = |x: u32, y: u32| {
+            let inside = (0..256).filter(|n| {
+                let u = f64::from(x) + (f64::from(n % 16) + 0.5) / 16.;
+                let v = f64::from(y) + (f64::from(n / 16) + 0.5) / 16.;
+                let r = (u - 40.3).hypot(v - 40.6);
+                (22. ..30.).contains(&r) || (90.3..92.7).contains(&u) && (10.2..70.2).contains(&v)
+            });
+            (inside.count() * 255).div_ceil(256) as u8
+        };
+        let image = RgbaImage::from_fn(110, 80, |x, y| image::Rgba([0, 0, 1, coverage(x, y)]));
+        let visible = image.pixels().filter(|p| p[3] > 0).count() as f64;
+        let faint = image.pixels().filter(|p| (1..128).contains(&p[3])).count();
+        let bytes = encoded(image, ImageFormat::Png);
+        let ring = std::f64::consts::PI * (30. * 30. - 22. * 22.);
+        let bar = 2.4 * 60.;
+        // Every visible pixel together would be far too large.
+        assert!(visible > (ring + bar) * 1.14);
+        // Enhancement and a minimum color width leave the alpha alone.
+        for (brightness, min_width) in [(0., None), (0.25, None), (0., Some(3))] {
+            let mut params = limited(110, 80, 2);
+            params.settings.brightness = brightness;
+            params.min_width = min_width;
+            let mut cache = None;
+            let packet = process(&mut cache, bytes.clone(), params.clone()).unwrap();
+            let [(color, count)] = palette(&packet, false)[..] else {
+                panic!("one color expected")
+            };
+            assert_eq!(f64::from(count), visible);
+            let options = Outline { color, ..EXACT };
+            let found = read(&outline(&mut cache, bytes.clone(), params, options).unwrap());
+            let [(1, large), (0, small)] = found.areas[..] else {
+                panic!("{:?}", found.areas)
+            };
+            assert!((large as f64 / ring - 1.).abs() < 0.01, "{large} {ring}");
+            // A straight side can only fall on a whole pixel. Three columns are
+            // covered by 11/16 or more, and the 61st row by less than half.
+            assert_eq!(small, 180);
+            assert_eq!(found.faint as usize, faint);
+        }
     }
 
     #[test]

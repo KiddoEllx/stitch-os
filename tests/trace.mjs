@@ -134,6 +134,7 @@ export async function traceColor({
       holes: number(/([\d.,\s]+) holes?\b/),
       points: number(/([\d.,\s]+) points?\b/),
       ignored: number(/([\d.,\s]+) smaller areas? ignored/),
+      faint: number(/([\d.,\s]+) pixels? less than half opaque/),
     };
     assert.equal(rings.length, shown.areas + shown.holes);
     assert.equal(rings.flat().length, shown.points);
@@ -326,6 +327,30 @@ export async function traceColor({
         "document.querySelectorAll('header [aria-label^=\"Undo \"]:enabled').length",
       ),
     ],
+  );
+
+  // A ring of 60 and 44 px and a bar of 40.5 x 60.3 px with soft edges on
+  // transparency. Counting every visible pixel would make both too large.
+  await start("soft.png");
+  await limit(2);
+  await settings("0", "0");
+  const [ink, ...others] = await layers();
+  assert.deepEqual(others, []);
+  const soft = await run(ink.hex);
+  const ideal = [40.5 * 60.3, Math.PI * (30 ** 2 - 22 ** 2)];
+  const traced = sizes(soft, pixel(200));
+  await capture("trace-soft");
+  record(
+    "soft edges keep the true size",
+    [2, 1, true, true, 0],
+    [
+      soft.areas,
+      soft.holes,
+      traced.every((n, i) => Math.abs(n / ideal[i] - 1) < 0.03),
+      ink.pixels > (ideal[0] + ideal[1]) * 1.03,
+      Math.round(ink.pixels - soft.faint - traced[0] - traced[1]),
+    ],
+    { traced, ideal, visible: ink.pixels, faint: soft.faint },
   );
 
   // The logo of defect P3-1.
