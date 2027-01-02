@@ -16,6 +16,7 @@ Rules that existing files and users depend on. Read them before changing generat
 - PNG and JPEG inputs are limited to 8 MiB, 8,192 px per side and 8,388,608 pixels. The preview edge is at most 1,536 px. A project is at most 16 MiB.
 - Start from the immutable EXIF-oriented full-resolution crop. Apply noise reduction, brightness, contrast, saturation, gamma, sharpness, removal, quantization, minimum color width, separation and display transforms in that order. Background picks precede masking.
 - Each nontransparent pixel belongs to one exact RGB layer. Solo is temporary. Apply keeps the eye settings.
+- Tracing reads the full-resolution labels after the minimum color width, never the preview. Without simplification and a smallest area, the traced area equals the pixel count. Never trace with the earlier color rule, and never switch the rule for the user. A trace is never saved and never shown after its color, settings or image changed. See [decision 056](DECISIONS.md#056--trace-one-color-in-rust-on-pixel-edges).
 - Session only is the default. Applying an embedded change records one transaction for Undo, Redo, dirty tracking and recovery. Cancel, Escape, errors and stale previews leave committed state intact.
 - Reference edits preserve source bytes, stitches, DST and thread sheets without regeneration.
 

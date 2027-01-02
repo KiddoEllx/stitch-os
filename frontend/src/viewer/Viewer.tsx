@@ -32,6 +32,7 @@ import {
 } from "./ImageEditor";
 import { view } from "./imageGeometry";
 import { useEnhancement } from "./useEnhancement";
+import { useTrace } from "./useTrace";
 import type { ViewMode } from "./outlines";
 import {
   InspectorPanel,
@@ -706,6 +707,7 @@ function Player({
     imageDraft?.bypass,
     imageDraft?.solo,
   );
+  const trace = useTrace(imageDraft?.image);
   const done = () => setImageDraft(undefined);
   function cancelImage() {
     reference.cancel();
@@ -715,6 +717,7 @@ function Player({
     ? {
         draft: imageDraft,
         enhancement,
+        trace,
         blocked: busy || captured || reference.loading,
         cancel: cancelImage,
         set: (next) => {

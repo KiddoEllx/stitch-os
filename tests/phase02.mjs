@@ -53,6 +53,7 @@ const referenceStage = [
   "combinedrecover",
   "combinedlimit",
   "versions",
+  "trace",
   "reference",
 ].includes(stage);
 assert.match(
@@ -937,6 +938,19 @@ try {
       option,
       drafts,
       root,
+    });
+  } else if (stage === "trace") {
+    const { traceColor } = await import("./trace.mjs");
+    await traceColor({
+      dialog,
+      press,
+      input,
+      world,
+      saveAs,
+      dirty,
+      get,
+      file,
+      pid,
     });
   } else if (referenceStage) {
     const { portable } = await import("./portable.mjs");

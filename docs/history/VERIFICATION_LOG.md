@@ -4,6 +4,35 @@ Checks recorded as each step was finished, newest first. They describe the code 
 
 Paths under `.tools/` are local evidence on the development machine. Git ignores that directory, so they cannot be opened from a clone.
 
+## Color rule verification
+
+Run on 2027-01-01 and 2027-01-02 on Windows 10 (build 19045), on branch `review/phase-03`, with uncommitted changes.
+
+- **The defect is gone in the images of the review.** At a limit of 4 the flat logo shows navy `#030381` and turquoise `#1ED3BB`. Before, both were `#1ABFB5`. Both JPEG scans separate them from a limit of 3, against 7 before. With the background removed, orange is `#FE6D47` at a limit of 4 instead of grey-green. A navy square of only 20 × 20 px also keeps its color from a limit of 4.
+- **The earlier rule is unchanged.** The committed and the new code gave identical pixels at every limit from 2 to 32 on seven images. Files of versions 1 to 9 opened and saved to identical bytes in the desktop app. Screenshots of versions 6 to 9 match those of the review, apart from the cursor position.
+- `reference.ps1 -Combined -Versions` passed: three shapes in three colors, the same pixels after save, recovery and reopening, and both DST files equal to their plans. Evidence is in `.tools/reference-f29c4a28f6f04be295fadf3eef8d50d4`.
+- `reference.ps1 -Separate` and `-Quantize` passed. Evidence is in `.tools/reference-2cad4d696d084490908c3b9c3ececef1` and `.tools/reference-7cadc33905794b918e6b22d0a95d656d`. The expected pixel counts in `separate.mjs` changed with the palette. The orange rectangle and the navy ring match their drawn areas apart from blended edges.
+- The average color error (RMS) was never higher than before in the logos and scans at the tested limits from 2 to 16. On a synthetic gradient and gray ramp it was at most 5% higher, and often lower.
+- At 8,388,608 random pixels in a development build, the new rule took 1.4 s at 8 colors and 2.8 s at 32, against 1.1 s and 3.2 s. Single measurements.
+- All 169 frontend and 36 Rust tests passed (one optional Rust timing is ignored), with ESLint, Prettier, TypeScript, the Vite build, cargo fmt, Clippy and Ruff. On 2027-01-02 they passed again, together with all 680 Python tests and pip check.
+- **Keep different colors apart works in the desktop app.** On 2027-01-02 `reference.ps1 -Combined -Versions` passed with a new check on one project each of versions 7, 8 and 9. The button and Apply gave a version 10 file that differs only in the version, checksum and added zero bytes. Undo and save restored the exact earlier file. The upgraded pixels were the same after reopening. Evidence is in `.tools/reference-fa3c4ecc6a61413faeff15bbc3614600`.
+- **The upgrade can show hidden colors again**, as the panel warns. The version 8 project has one hidden color. After the upgrade it looks exactly like the version 7 project, which has none.
+- The pixel hash in `imageEdit.mjs` now always reads on the CPU. Chromium can move a canvas from the GPU after several reads, which changed 17 of 4.7 million bytes by one level and made equal images look different. Only the test was affected.
+- **Limitations:** a limit below the number of different colors still merges some. At high limits a noisy flat area can still split into shades, for example 11 at a limit of 32 in the unfiltered scan, with 84% in the largest. Older builds refuse version 10 files.
+- **The owner confirmed on 2027-01-02 that their own images look right** with limited colors. The images and limits they used were not recorded.
+- **Not checked:** Windows 11 and a release build. No automated check uses real photos or scans. `-Quantize` and `-Separate` were not repeated on 2027-01-02, because the application code had not changed since they passed.
+
+## Phase 03 review verification
+
+Run on 2027-01-01 on Windows 10 (build 19045), on branch `review/phase-03`. The [report](../PHASE_03_E2E_REPORT.md) has the table for each step, the evidence paths and all measurements.
+
+- `phase02.ps1 -NativeOnly`, the seven existing `reference.ps1` switches and the new combined scenario passed, each with clean backend shutdowns.
+- In the combined scenario the original image stayed byte-identical through embedding, saving, autosave and recovery. Both DST files matched their plans in the independent readers.
+- One real file from each container version, 1 to 9, opened and saved to identical bytes.
+- The 100,000-stitch save took 6.5 s, against 33.5 s in Phase 02. A change of an image adjustment at the pixel limit took up to 11.9 s.
+- At the end, all 680 Python, 167 frontend and 32 Rust tests passed (one optional Rust timing is ignored), with pip check, Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, check and Clippy.
+- **Not checked:** a real machine, fabric, real photos, Windows 11, a release build, and the Tatami underlay choices in the desktop app.
+
 ## Fill underlay coverage warning
 
 Run on 2027-01-01 on Linux with Python 3.13, not on Windows.

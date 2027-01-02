@@ -2,6 +2,7 @@
 use crate::{
     quantize,
     thin::{self, Cleaned},
+    trace::{self, Traced},
 };
 use image::RgbaImage;
 
@@ -69,6 +70,20 @@ impl Separation {
             counts,
             labels,
         })
+    }
+
+    /// Outline one color from the labels, never from a rendered preview.
+    pub fn trace(
+        &self,
+        width: usize,
+        color: [u8; 3],
+        options: trace::Options,
+    ) -> Result<Traced, &'static str> {
+        let color = self
+            .colors
+            .binary_search(&color)
+            .map_err(|_| "The image no longer has this color. Choose another one.")?;
+        trace::trace(&self.labels, width, color as u8, options)
     }
 
     // Reuse the upstream crop's original alpha and invisible RGB on each pass.

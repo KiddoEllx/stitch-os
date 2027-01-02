@@ -269,3 +269,31 @@
   min-width: 0;
   flex: 1;
 }
+.trace-color {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+}
+.trace-color .layer-color {
+  border: var(--border);
+  border-radius: 4px;
+}
+.trace-result {
+  display: grid;
+  gap: 2px;
+}
+.trace-result b {
+  color: var(--color-primary);
+}
+/* A trace can hold many points. Widths scaled with the camera draw several times
+   faster than non-scaling strokes. */
+.outlines.trace {
+  stroke: var(--color-jump);
+  stroke-linejoin: bevel;
+}
+.outlines.trace path {
+  vector-effect: none;
+}
+.trace .outline-edge {
+  stroke: var(--color-ink);
+}

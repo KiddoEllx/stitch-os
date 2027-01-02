@@ -1,6 +1,6 @@
 # Run from the repository root. Requires a logged-in Windows desktop.
 param([string]$Evidence, [switch]$Viewer,
-    [ValidateSet('startup','create','restore','workload','limits','protect','recover','reference','embed','portable','draft','boundary','imageedit','imagerecover','enhance','enhancerecover','noise','noiserecover','background','backgroundrecover','quantize','quantizerecover','separate','separaterecover','combined','combinedrecover','combinedlimit','versions')][string]$Audit)
+    [ValidateSet('startup','create','restore','workload','limits','protect','recover','reference','embed','portable','draft','boundary','imageedit','imagerecover','enhance','enhancerecover','noise','noiserecover','background','backgroundrecover','quantize','quantizerecover','separate','separaterecover','combined','combinedrecover','combinedlimit','versions','trace')][string]$Audit)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -27,7 +27,7 @@ if ($Evidence) {
     if ($Audit) {
         $stage = $Audit
         $run = Split-Path -Leaf $Evidence
-        $prefix = if ($Audit -in 'reference','embed','portable','draft','boundary','imageedit','imagerecover','enhance','enhancerecover','noise','noiserecover','background','backgroundrecover','quantize','quantizerecover','separate','separaterecover','combined','combinedrecover','combinedlimit','versions') { 'reference' } else { 'phase02' }
+        $prefix = if ($Audit -in 'reference','embed','portable','draft','boundary','imageedit','imagerecover','enhance','enhancerecover','noise','noiserecover','background','backgroundrecover','quantize','quantizerecover','separate','separaterecover','combined','combinedrecover','combinedlimit','versions','trace') { 'reference' } else { 'phase02' }
         if ($run -notmatch "^$prefix-[a-f0-9]{32}$" -or
             (Split-Path -Parent $Evidence) -ne (Join-Path $PWD '.tools') -or
             ($Viewer.IsPresent -eq ($Audit -eq 'startup'))) { throw 'Invalid audit invocation' }

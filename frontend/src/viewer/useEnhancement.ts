@@ -14,7 +14,7 @@ import {
 } from "./imageGeometry";
 import type { Reference, Removal } from "./reference";
 
-function parameters(image?: Reference, bypass = false, solo?: string) {
+export function parameters(image?: Reference, bypass = false, solo?: string) {
   if (!image) return "";
   let settings = image.enhancement ?? neutral;
   const { maxColors } = image;

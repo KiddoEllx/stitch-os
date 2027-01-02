@@ -170,6 +170,25 @@ In **Design outlines** or **Both**, open **Edit Image → Color Separation**. If
 
 The layers are parts of the reference image. They leave embroidery objects, threads and stitches unchanged. Session-only settings last for the session. Embed the reference to keep visibility in saved projects and recovery.
 
+### Trace color
+
+**Edit Image → Color Separation → Trace color** outlines one color of the image. It is a preview only: nothing is added to the design, the history or saved data, and nothing can be sewn from it yet. It needs **Limit colors** to be on.
+
+1. Choose the color, the **Smallest area (mm²)** to keep and the **Simplification (mm)**. They start at 1 mm² and 0.1 mm. These are starting values, not sewing recommendations.
+2. Press **Trace color**. The purple outline appears over the image, with the number of areas, holes and points and of the smaller areas that were ignored.
+3. Any change of the color, a setting, the image, its crop or its placement removes the outline. Trace again to see the new result. Hiding colors and Solo do not affect it.
+
+**The outline follows the pixels that have this color, which may not be the shape you see.** Blended edges between two colors can take a third one. At a limit of 4, the edge of a navy bar on cream becomes a turquoise sliver. Two shapes with the same color are traced together, so check the palette first. A [minimum color width](#minimum-color-width) of 3 pixels removes such slivers.
+
+**Images with the earlier color rule are not traced**, because that rule can give different shapes the same color. The panel explains this. **Use new color rule…** opens Color Quantization, where **Keep different colors apart** makes the change. Opening it changes nothing.
+
+- Tracing uses the full-resolution color labels after the minimum color width, never the reduced preview. Zoom and display size cannot change it.
+- Pixels belong to one area when they share a side. Two pixels that only touch at a corner are two areas. Transparent pixels belong to no color.
+- Each area has one closed outer boundary and a boundary for every hole. The smallest area counts the pixels of an area without its holes. It never removes a hole.
+- With both settings at 0 the outline follows the pixel edges, and its area equals the pixel count exactly.
+- Simplification drops corners while the boundary stays within the tolerance of the pixel edges. Where that would make boundaries cross, or a hole leave its area, corners return until it is safe. The panel counts those sections. If that fails, the trace stops and asks for a smaller tolerance.
+- At most 20,000 areas and 100,000 points are shown. More ends with a message that names the setting to change.
+
 ### Portable reference images
 
 Check **Embed in project** in the Inspector to carry the original image with the embroidery. The image, crop, transform, enhancement, removal, quantization and color visibility settings, opacity and visibility travel together on Save, Save As and recovery. **Embedding preserves cropped-out pixels and original metadata, potentially including GPS coordinates**, even when hidden. Share embedded projects only when it is appropriate to share the entire original. Neither the thread sheet nor DST contains a reference.

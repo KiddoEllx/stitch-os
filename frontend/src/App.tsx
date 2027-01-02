@@ -164,11 +164,11 @@ export default function App() {
           <dl>
             <div>
               <dt>Current phase</dt>
-              <dd>03 · Image Processing</dd>
+              <dd>04 · Smart Vectorization</dd>
             </div>
             <div>
               <dt>Current step</dt>
-              <dd>3.9 · Non-destructive thin color cleanup</dd>
+              <dd>4.1 · Trace one color into an outline preview</dd>
             </div>
             <div>
               <dt>Runtime</dt>

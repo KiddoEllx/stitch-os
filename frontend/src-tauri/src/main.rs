@@ -11,6 +11,7 @@ mod raster;
 mod reference;
 mod separation;
 mod thin;
+mod trace;
 
 use backend::{Backend, Status};
 use std::sync::{Arc, Mutex};
@@ -76,6 +77,7 @@ fn main() {
             stitch_preview,
             reference::import_reference,
             reference::enhance_reference,
+            reference::trace_reference,
             projects::open_project,
             projects::write_project,
             projects::release_project,

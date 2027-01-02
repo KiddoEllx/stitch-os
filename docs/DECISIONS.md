@@ -321,3 +321,17 @@ A minimum distance between colors was rejected. It avoids some shades in flat ar
 Saved projects hold a limit and hidden RGB values, not a palette. Changing the rule for them would change their look and show hidden colors again. Keep median cut frozen for versions 7 to 9 and let version 10 select the new rule. The version number alone carries the choice, so no field is needed beyond those of version 9. An older project moves to the new rule only when the user changes the limit or presses **Keep different colors apart**, as one undoable edit.
 
 Storing the palette was rejected, because it would have to be rebuilt after every upstream edit and could then disagree with the image. Older builds refuse version 10 files instead of showing other colors.
+
+## 056 · Trace one color in Rust on pixel edges
+
+Trace in Rust, beside the color labels. They already sit in the native cache at full resolution, so a changed trace setting needs no decoding, filtering or transfer of up to 8 MB of labels to Python. The module takes a label plane and a pixel size and returns corners. It needs no window, HTTP or new dependency. Shapely could check polygons in Python but not find the boundaries of pixels. Objects in the domain model come from a later step, which can pass the corners to the geometry engine.
+
+Keep corners on whole pixel edges, so every crossing and side test is exact in integers. Join pixels through their sides only. Where two parts of a boundary meet at a corner, split them, so every ring is simple and areas that touch at a corner stay separate. Curves and smoothing belong to Step 4.4.
+
+Simplify each ring with Douglas–Peucker and measure distances in millimeters, because a pixel can be wider than it is high. Then look for crossings, turned rings, holes that left their area and a changed order around shared corners. Return corners to the affected sections until nothing is wrong. Exact outlines are always safe, so this normally ends. After 64 rounds the trace is refused. Refusing at the first conflict was rejected, because one thin gap would block a whole image.
+
+Limit one result to 20,000 areas and 100,000 points, and the corners before simplification to 4 million. Refuse early when the number of boundaries alone needs more points, since each keeps at least three. A budget of 2 billion comparisons covers the distance, crossing and side tests. These limits bound memory, time and drawing.
+
+Start with 1 mm² and 0.1 mm. Both are guesses to be tested on real designs. The smallest area never removes holes, since that would cover pixels of another color.
+
+Keep the result out of the document. It is not an edit, so Apply, Undo, saving and recovery ignore it. Refuse the earlier color rule in Rust as well as in the panel. The panel only leads to the existing button that changes the rule.

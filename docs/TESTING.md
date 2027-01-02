@@ -73,6 +73,12 @@ To repeat the thin color cleanup timings at the pixel limit without the desktop:
 node .\scripts\desktop.mjs cargo test --locked cleanup_at_the_pixel_limit -- --ignored --nocapture
 ```
 
+Tracing has the same kind of timings. They also print the extra memory on Linux:
+
+```powershell
+node .\scripts\desktop.mjs cargo test --locked trace_ -- --ignored --nocapture
+```
+
 ## Desktop checks
 
 Close every STITCH OS window and keep the Windows session unlocked. The scripts control their own native dialogs, use a temporary database and never need your projects. A missing prerequisite or failed stage stops the run with an error.
@@ -103,6 +109,7 @@ The disposable profiles, with their recovery directories, are under `%LOCALAPPDA
 | `-Quantize` | [Color quantization](STITCH_VISUALIZATION.md#color-quantization), latency and call counts | `colors-before.png`, `colors-after.png`, `quantize\viewer.json`, `quantizerecover\viewer.json` |
 | `-Separate` | [Color separation](STITCH_VISUALIZATION.md#color-separation) and [minimum color width](STITCH_VISUALIZATION.md#minimum-color-width) | `separation-all.png`, `separation-hidden.png`, `separation-solo.png`, `thin-cleaned.png`, `separate\viewer.json`, `separaterecover\viewer.json` |
 | `-Combined` | The [Phase 03 review](PHASE_03_E2E_REPORT.md): every image edit on one embedded image, a shape traced by hand with lock stitches, save, recovery, DST and timings at the pixel limit | `combined-before.png`, `combined-traced.png`, `combined-recovered.png`, `compare.json`, `combined\viewer.json`, `combinedrecover\viewer.json`, `combinedlimit\viewer.json` |
+| `-Trace` | [Trace color](STITCH_VISUALIZATION.md#trace-color): corners in mm after crop, rotation and flips, exact areas, the logo of P3-1, the scan of `-Combined`, the earlier color rule and timings at the pixel limit | `trace-corners.png`, `trace-logo.png`, `trace-logo-clean.png`, `trace-scan.png`, `trace-large.png`, `trace-earlier-rule.png`, `trace-limit.png`, `trace\viewer.json` |
 
 Add `-Versions <folder>` to `-Combined` to open and save one older project per container version. The folder must hold `v1.stitchos` to `v9.stitchos`, saved by the builds that introduced each version. The script works on copies, and each save must keep the exact bytes. Versions 7 to 9 are then moved to the current color rule with **Keep different colors apart**, saved, undone and reopened. The repository has no such files for versions 2 to 9.
 

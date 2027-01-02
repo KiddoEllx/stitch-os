@@ -1,4 +1,4 @@
-use crate::{background, enhance, raster, separation::Separation, thin};
+use crate::{background, enhance, raster, separation::Separation, thin, trace};
 use crate::{
     export::{choose, Dialog},
     raster::{decode, preview, FILE_TOO_LARGE, MAX_FILE},
@@ -40,36 +40,60 @@ pub(crate) struct Processed {
     separated: Option<Separation>,
 }
 
-fn process(
-    cache: &mut Option<Processed>,
+impl Preview {
+    fn validate(&self) -> Result<(), &'static str> {
+        self.settings.validate()?;
+        let hidden = &self.hidden_colors;
+        if (self.max_colors.is_none() && (!hidden.is_empty() || self.solo.is_some()))
+            || hidden.len() > 32
+            || hidden.windows(2).any(|w| w[0] >= w[1])
+        {
+            return Err("Invalid color separation.");
+        }
+        if self.distinct && self.max_colors.is_none() {
+            return Err("Invalid color rule.");
+        }
+        if self.max_colors.is_some_and(|n| !(2..=32).contains(&n)) {
+            return Err("Invalid color limit.");
+        }
+        if self
+            .min_width
+            .is_some_and(|n| self.max_colors.is_none() || !thin::valid(n))
+        {
+            return Err("Invalid minimum color width.");
+        }
+        Ok(())
+    }
+}
+
+impl Processed {
+    /// The crop after removal, at full resolution.
+    fn upstream(&self) -> &RgbaImage {
+        match &self.masked {
+            Some(mask) => &mask.pixels,
+            None if self.full.is_empty() => &self.preview,
+            None => &self.full,
+        }
+    }
+}
+
+/// Bring the cache up to the labels that the settings ask for, repeating only
+/// the operations whose own inputs changed.
+fn prepare<'a>(
+    cache: &'a mut Option<Processed>,
     bytes: Vec<u8>,
-    params: Preview,
-) -> Result<Vec<u8>, &'static str> {
-    let Preview {
+    params: &Preview,
+) -> Result<&'a mut Processed, &'static str> {
+    params.validate()?;
+    let &Preview {
         crop,
         settings,
         removal,
         max_colors,
-        hidden_colors,
-        solo,
         min_width,
         distinct,
+        ..
     } = params;
-    if (max_colors.is_none() && (!hidden_colors.is_empty() || solo.is_some()))
-        || hidden_colors.len() > 32
-        || hidden_colors.windows(2).any(|w| w[0] >= w[1])
-    {
-        return Err("Invalid color separation.");
-    }
-    if distinct && max_colors.is_none() {
-        return Err("Invalid color rule.");
-    }
-    if max_colors.is_some_and(|n| !(2..=32).contains(&n)) {
-        return Err("Invalid color limit.");
-    }
-    if min_width.is_some_and(|n| max_colors.is_none() || !thin::valid(n)) {
-        return Err("Invalid minimum color width.");
-    }
     if cache
         .as_ref()
         .is_none_or(|p| p.crop != crop || p.settings != settings || p.source != bytes)
@@ -94,16 +118,11 @@ fn process(
         });
     }
     let entry = cache.as_mut().unwrap();
-    let mut response = Vec::with_capacity(17 + 32 * 7 + 8 + entry.preview.len());
-    response.extend(entry.preview.width().to_le_bytes());
-    response.extend(entry.preview.height().to_le_bytes());
-    let small = entry.full.is_empty();
-    let original = if small { &entry.preview } else { &entry.full };
     if entry.masked.as_ref().map(|m| m.pick) != removal {
         entry.separated = None;
         entry.masked = None;
         if let Some(pick) = removal {
-            let mut pixels = original.clone();
+            let mut pixels = entry.upstream().clone();
             let (seed, count) = background::remove(&mut pixels, crop, pick)?;
             entry.masked = Some(Masked {
                 pick,
@@ -113,29 +132,38 @@ fn process(
             });
         }
     }
-    let upstream = if let Some(mask) = &entry.masked {
-        response.extend(mask.seed);
-        response.extend(mask.count.to_le_bytes());
-        &mask.pixels
-    } else {
-        original
-    };
     if entry.separated.as_ref().is_some_and(|s| {
         Some(s.limit) != max_colors || s.min_width != min_width || s.distinct != distinct
     }) {
         entry.separated = None;
     }
-    if removal.is_none() && max_colors.is_none() {
+    if let (Some(limit), None) = (max_colors, &entry.separated) {
+        let mut pixels = entry.upstream().clone();
+        entry.separated = Some(Separation::build(&mut pixels, limit, min_width, distinct)?);
+    }
+    Ok(entry)
+}
+
+fn process(
+    cache: &mut Option<Processed>,
+    bytes: Vec<u8>,
+    params: Preview,
+) -> Result<Vec<u8>, &'static str> {
+    let entry = prepare(cache, bytes, &params)?;
+    let mut response = Vec::with_capacity(17 + 32 * 7 + 8 + entry.preview.len());
+    response.extend(entry.preview.width().to_le_bytes());
+    response.extend(entry.preview.height().to_le_bytes());
+    if let Some(mask) = &entry.masked {
+        response.extend(mask.seed);
+        response.extend(mask.count.to_le_bytes());
+    }
+    if entry.masked.is_none() && entry.separated.is_none() {
         response.extend_from_slice(&entry.preview);
         return Ok(response);
     }
-    let mut pixels = upstream.clone();
-    if let Some(limit) = max_colors {
-        if entry.separated.is_none() {
-            entry.separated = Some(Separation::build(&mut pixels, limit, min_width, distinct)?);
-        }
-        let planes = entry.separated.as_ref().unwrap();
-        planes.render(&mut pixels, &hidden_colors, solo)?;
+    let mut pixels = entry.upstream().clone();
+    if let Some(planes) = &entry.separated {
+        planes.render(&mut pixels, &params.hidden_colors, params.solo)?;
         response.push(planes.colors.len() as u8);
         for rgb in &planes.colors {
             response.extend(rgb);
@@ -148,13 +176,13 @@ fn process(
             response.extend(cleaned.left.to_le_bytes());
         }
     }
-    if !small {
+    if !entry.full.is_empty() {
         pixels = enhance::render(
             pixels.into(),
             enhance::Crop {
                 left: 0,
                 top: 0,
-                ..crop
+                ..params.crop
             },
             enhance::NEUTRAL,
             Some(raster::PREVIEW_EDGE),
@@ -164,27 +192,106 @@ fn process(
     Ok(response)
 }
 
-#[tauri::command]
-pub async fn enhance_reference(request: tauri::ipc::Request<'_>) -> Result<Response, String> {
-    let params: Preview = request
+#[derive(Clone, Copy, serde::Deserialize)]
+struct Outline {
+    color: [u8; 3],
+    min_area_mm2: f64,
+    tolerance_mm: f64,
+    /// Width and height of one source pixel in the design.
+    pixel_mm: [f64; 2],
+}
+
+/// Trace the cached full-resolution labels. Little-endian u32 counts of areas,
+/// ignored areas and repaired sections, then for each area its number of
+/// boundaries and their lengths, exterior first. All corners follow as u16
+/// pairs in source pixels from the top left of the crop.
+fn outline(
+    cache: &mut Option<Processed>,
+    bytes: Vec<u8>,
+    params: Preview,
+    outline: Outline,
+) -> Result<Vec<u8>, &'static str> {
+    if params.max_colors.is_none() {
+        return Err("Turn on Limit colors before tracing.");
+    }
+    if !params.distinct {
+        return Err("The earlier color rule can merge different shapes. Use the new color rule before tracing.");
+    }
+    let entry = prepare(cache, bytes, &params)?;
+    let planes = entry
+        .separated
+        .as_ref()
+        .ok_or("Invalid color separation.")?;
+    let traced = planes.trace(
+        params.crop.width as usize,
+        outline.color,
+        trace::Options {
+            min_area_mm2: outline.min_area_mm2,
+            tolerance_mm: outline.tolerance_mm,
+            scale: outline.pixel_mm,
+        },
+    )?;
+    let mut response = Vec::new();
+    let mut corners = Vec::new();
+    for n in [traced.areas.len() as u32, traced.ignored, traced.repaired] {
+        response.extend(n.to_le_bytes());
+    }
+    for area in &traced.areas {
+        response.extend((area.holes.len() as u32 + 1).to_le_bytes());
+        for ring in std::iter::once(&area.exterior).chain(&area.holes) {
+            response.extend((ring.len() as u32).to_le_bytes());
+            corners.extend(ring.iter().flatten().flat_map(|n| n.to_le_bytes()));
+        }
+    }
+    response.extend(corners);
+    Ok(response)
+}
+
+/// Read JSON settings from a header. The image bytes are the request body.
+fn header<T: serde::de::DeserializeOwned>(
+    request: &tauri::ipc::Request<'_>,
+    name: &str,
+) -> Result<T, &'static str> {
+    request
         .headers()
-        .get("x-enhancement")
+        .get(name)
         .and_then(|header| serde_json::from_slice(header.as_bytes()).ok())
-        .ok_or("Invalid enhancement request.")?;
-    params.settings.validate()?;
+        .ok_or("Invalid enhancement request.")
+}
+
+fn image_bytes(request: &tauri::ipc::Request<'_>) -> Result<Vec<u8>, &'static str> {
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
-        return Err("Expected image bytes.".into());
+        return Err("Expected image bytes.");
     };
     if bytes.len() > MAX_FILE {
-        return Err(FILE_TOO_LARGE.into());
+        return Err(FILE_TOO_LARGE);
     }
-    let bytes = bytes.clone();
+    Ok(bytes.clone())
+}
+
+#[tauri::command]
+pub async fn enhance_reference(request: tauri::ipc::Request<'_>) -> Result<Response, String> {
+    let params = header(&request, "x-enhancement")?;
+    let bytes = image_bytes(&request)?;
     tauri::async_runtime::spawn_blocking(move || {
         let mut cache = IMPORT.lock().map_err(|_| "Image processing unavailable.")?;
         Ok(Response::new(process(&mut cache, bytes, params)?))
     })
     .await
     .map_err(|_| "Image processing interrupted.")?
+}
+
+#[tauri::command]
+pub async fn trace_reference(request: tauri::ipc::Request<'_>) -> Result<Response, String> {
+    let params = header(&request, "x-enhancement")?;
+    let settings = header(&request, "x-trace")?;
+    let bytes = image_bytes(&request)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut cache = IMPORT.lock().map_err(|_| "Image processing unavailable.")?;
+        Ok(Response::new(outline(&mut cache, bytes, params, settings)?))
+    })
+    .await
+    .map_err(|_| "Tracing interrupted.")?
 }
 
 // Bound simultaneous decoder working sets even if the user switches projects.
@@ -531,5 +638,399 @@ mod tests {
         params.distinct = true;
         params.max_colors = None;
         assert!(process(&mut cache, bytes.get_ref().clone(), params).is_err());
+    }
+
+    /// Areas as (holes, pixels), largest first, then ignored areas.
+    struct Found {
+        areas: Vec<(usize, i64)>,
+        ignored: u32,
+        points: usize,
+    }
+
+    fn read(packet: &[u8]) -> Found {
+        let words: Vec<_> = packet
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| u32::from_le_bytes(*b))
+            .collect();
+        let mut next = 3;
+        let mut shapes = Vec::new();
+        for _ in 0..words[0] {
+            let rings = words[next] as usize;
+            shapes.push(words[next + 1..next + 1 + rings].to_vec());
+            next += 1 + rings;
+        }
+        let mut corners = words[next..]
+            .iter()
+            .map(|n| [i64::from(n & 0xffff), i64::from(n >> 16)]);
+        let points = corners.len();
+        let mut areas: Vec<_> = shapes
+            .iter()
+            .map(|rings| {
+                let mut doubled = 0;
+                for &n in rings {
+                    let ring: Vec<_> = corners.by_ref().take(n as usize).collect();
+                    for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+                        doubled += a[0] * b[1] - b[0] * a[1];
+                    }
+                }
+                (rings.len() - 1, doubled / 2)
+            })
+            .collect();
+        assert_eq!(corners.len(), 0);
+        areas.sort_unstable_by_key(|a| std::cmp::Reverse(a.1));
+        Found {
+            areas,
+            ignored: words[1],
+            points,
+        }
+    }
+
+    fn palette(packet: &[u8], removal: bool) -> Vec<([u8; 3], u32)> {
+        let start = if removal { 17 } else { 9 };
+        let n = usize::from(packet[start - 1]);
+        let (colors, counts) = packet[start..start + 7 * n].split_at(3 * n);
+        let counts = counts.as_chunks::<4>().0.iter();
+        let colors = colors.as_chunks::<3>().0.iter().copied();
+        colors.zip(counts.map(|b| u32::from_le_bytes(*b))).collect()
+    }
+
+    fn encoded(image: RgbaImage, format: ImageFormat) -> Vec<u8> {
+        let mut bytes = Cursor::new(Vec::new());
+        let image = image::DynamicImage::from(image);
+        match format {
+            // The encoder of the desktop checks also stores no alpha.
+            ImageFormat::Jpeg => image.to_rgb8().write_to(&mut bytes, format),
+            _ => image.write_to(&mut bytes, format),
+        }
+        .unwrap();
+        bytes.into_inner()
+    }
+
+    fn limited(width: u32, height: u32, limit: u8) -> Preview {
+        Preview {
+            crop: enhance::Crop {
+                left: 0,
+                top: 0,
+                width,
+                height,
+            },
+            settings: enhance::NEUTRAL,
+            removal: None,
+            max_colors: Some(limit),
+            hidden_colors: vec![],
+            solo: None,
+            min_width: None,
+            distinct: true,
+        }
+    }
+
+    const EXACT: Outline = Outline {
+        color: [0; 3],
+        min_area_mm2: 0.,
+        tolerance_mm: 0.,
+        pixel_mm: [0.1; 2],
+    };
+    const TURQUOISE: [u8; 3] = [29, 211, 187];
+    const NAVY: [u8; 3] = [0, 0, 128];
+    const ORANGE: [u8; 3] = [255, 108, 70];
+
+    fn closest(colors: &[([u8; 3], u32)], rgb: [u8; 3]) -> ([u8; 3], u32) {
+        let distance = |c: [u8; 3]| -> u32 {
+            (0..3)
+                .map(|i| u32::from(c[i].abs_diff(rgb[i])).pow(2))
+                .sum()
+        };
+        let found = *colors.iter().min_by_key(|c| distance(c.0)).unwrap();
+        assert!(distance(found.0) < 400, "{found:?} for {rgb:?}");
+        found
+    }
+
+    /// Trace a color without limits, then with everyday settings.
+    fn trace_twice(
+        cache: &mut Option<Processed>,
+        bytes: &[u8],
+        params: &Preview,
+        rgb: [u8; 3],
+        pixel_mm: f64,
+    ) -> [Found; 2] {
+        let packet = process(cache, bytes.to_vec(), params.clone()).unwrap();
+        let (color, count) = closest(&palette(&packet, false), rgb);
+        let found = [(0., 0.), (1., 0.1)].map(|(min_area_mm2, tolerance_mm)| {
+            let options = Outline {
+                color,
+                min_area_mm2,
+                tolerance_mm,
+                pixel_mm: [pixel_mm; 2],
+            };
+            read(&outline(cache, bytes.to_vec(), params.clone(), options).unwrap())
+        });
+        let total = found[0].areas.iter().map(|a| a.1).sum::<i64>();
+        assert_eq!(total, i64::from(count));
+        assert!(found[1].points * 2 < found[0].points + 9);
+        found
+    }
+
+    #[test]
+    fn logo_shapes_trace_as_one_large_area_each() {
+        let image = crate::quantize::tests::logo(200., 0);
+        let bytes = encoded(image, ImageFormat::Png);
+        let mut cache = None;
+        let mut params = limited(1000, 600, 4);
+        for rgb in [NAVY, ORANGE] {
+            for found in trace_twice(&mut cache, &bytes, &params, rgb, 0.1) {
+                assert_eq!(found.areas.len(), 1);
+            }
+        }
+        // The blend between navy and cream is closest to turquoise, so its
+        // pixels form slivers along three sides of the navy bar.
+        let [exact, _] = trace_twice(&mut cache, &bytes, &params, TURQUOISE, 0.1);
+        let sizes: Vec<_> = exact.areas.iter().map(|a| a.1).collect();
+        assert_eq!(sizes, [150_798, 199, 79, 79]);
+        params.min_width = Some(3);
+        for rgb in [TURQUOISE, NAVY, ORANGE] {
+            for found in trace_twice(&mut cache, &bytes, &params, rgb, 0.1) {
+                assert_eq!((found.areas.len(), found.areas[0].0), (1, 0));
+            }
+        }
+    }
+
+    #[test]
+    fn shapes_of_a_noisy_scan_trace_as_one_large_area_each() {
+        // The image of reference.ps1 -Combined, upright: a dark border, three
+        // shapes, a 3 px line and 10,000 specks, stored as JPEG.
+        let mut image = RgbaImage::from_fn(2000, 1200, |x, y| {
+            let [r, g, b] = if (500..1500).contains(&x) && (650..653).contains(&y) {
+                NAVY
+            } else if (f64::from(x) - 1720.).hypot(f64::from(y) - 650.) < 130. {
+                ORANGE
+            } else if (250..400).contains(&x) && (500..800).contains(&y) {
+                NAVY
+            } else if (500..1500).contains(&x) && (400..900).contains(&y) {
+                TURQUOISE
+            } else if x >= 150 && y >= 80 {
+                [244, 239, 226]
+            } else {
+                [105; 3]
+            };
+            Rgba([r, g, b, 255])
+        });
+        let mut seed = 310_u32;
+        let mut random = |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n
+        };
+        for i in 0..10_000 {
+            let speck = [255 * (i % 2) as u8; 3];
+            let [r, g, b] = speck;
+            image.put_pixel(random(2000), random(1200), Rgba([r, g, b, 255]));
+        }
+        let bytes = encoded(image, ImageFormat::Jpeg);
+        let mut params = limited(1700, 1000, 4);
+        params.crop.left = 200;
+        params.crop.top = 100;
+        params.settings.noise = Some(enhance::Noise {
+            method: enhance::Method::Median,
+            strength: 100,
+        });
+        params.min_width = Some(5);
+        let mut cache = None;
+        for (rgb, drawn) in [(TURQUOISE, 500_000), (NAVY, 45_000), (ORANGE, 53_093)] {
+            for found in trace_twice(&mut cache, &bytes, &params, rgb, 0.05) {
+                let [(holes, pixels)] = found.areas[..] else {
+                    panic!("{:?}", found.areas)
+                };
+                assert_eq!(holes, 0);
+                assert!((pixels - drawn).abs() < drawn / 50, "{pixels} of {drawn}");
+            }
+        }
+    }
+
+    /// The flower of `large.jpg` in reference.ps1, redrawn without Windows.
+    fn flower() -> Vec<u8> {
+        let ellipse = |x: f64, y: f64, rx: f64, ry: f64| (x / rx).powi(2) + (y / ry).powi(2) < 1.;
+        let color = |x: f64, y: f64| -> [u8; 3] {
+            let (dx, dy) = (x - 300., y - 570.);
+            if ellipse(dx, dy, 70., 70.) {
+                return [218, 165, 32];
+            }
+            if ellipse(dx, dy, 111., 111.) {
+                return [25, 25, 112];
+            }
+            // Each pair of petals covers the one before it.
+            for i in (1..=12).rev() {
+                let (sin, cos) = f64::from(i * 30).to_radians().sin_cos();
+                let (u, v) = (dx * cos + dy * sin, dy * cos - dx * sin);
+                if ellipse(u, v + 129.5, 38., 87.5) {
+                    return [255, 160, 122];
+                }
+                if ellipse(u, v + 151., 57., 120.) {
+                    return [95, 158, 160];
+                }
+            }
+            if x < 200. && y < 300. {
+                [255, 69, 0]
+            } else {
+                [47, 79, 79]
+            }
+        };
+        let small = RgbaImage::from_fn(600, 1200, |x, y| {
+            let mut sum = [0_u32; 3];
+            for i in 0..16 {
+                let at = |n: u32, step: u32| f64::from(n) + (f64::from(step) + 0.5) / 4.;
+                for (total, c) in sum.iter_mut().zip(color(at(x, i % 4), at(y, i / 4))) {
+                    *total += u32::from(c);
+                }
+            }
+            let [r, g, b] = sum.map(|n| (n / 16) as u8);
+            Rgba([r, g, b, 255])
+        });
+        let filter = image::imageops::FilterType::CatmullRom;
+        encoded(
+            image::imageops::resize(&small, 1200, 2400, filter),
+            ImageFormat::Jpeg,
+        )
+    }
+
+    #[test]
+    fn exact_outlines_hold_every_pixel_of_each_color() {
+        let bytes = flower();
+        for (limit, removal) in [(4, true), (8, false), (32, false)] {
+            let mut params = limited(1200, 2400, limit);
+            params.removal = removal.then_some(background::Removal {
+                x: 1180,
+                y: 20,
+                mode: background::Mode::Connected,
+                tolerance: 24,
+            });
+            let mut cache = None;
+            let packet = process(&mut cache, bytes.clone(), params.clone()).unwrap();
+            for (color, count) in palette(&packet, removal) {
+                let options = Outline { color, ..EXACT };
+                let traced = outline(&mut cache, bytes.clone(), params.clone(), options).unwrap();
+                let traced = read(&traced);
+                assert_eq!(traced.ignored, 0);
+                assert_eq!(
+                    traced.areas.iter().map(|a| a.1).sum::<i64>(),
+                    i64::from(count)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tracing_reads_cached_labels_and_refuses_the_earlier_rule() {
+        let bytes = encoded(
+            RgbaImage::from_fn(2000, 40, |x, _| {
+                Rgba(if x % 1000 < 500 {
+                    [200, 0, 0, 255]
+                } else {
+                    [0, 0, 200, 255]
+                })
+            }),
+            ImageFormat::Png,
+        );
+        let red = [200, 0, 0];
+        let mut params = limited(2000, 40, 4);
+        params.removal = Some(background::Removal {
+            x: 1999,
+            y: 0,
+            mode: background::Mode::Connected,
+            tolerance: 0,
+        });
+        // Hidden and temporary choices change the picture, not the labels.
+        params.hidden_colors = vec![red];
+        let mut cache = None;
+        process(&mut cache, bytes.clone(), params.clone()).unwrap();
+        // Values that only the first run could leave behind. Tracing ignores
+        // them, and a rebuilt step would replace them.
+        let entry = cache.as_mut().unwrap();
+        entry.masked.as_mut().unwrap().count = 12_345;
+        entry.separated.as_mut().unwrap().counts[0] = 54_321;
+        let state = |cache: &Option<Processed>| {
+            let entry = cache.as_ref().unwrap();
+            let mask = entry.masked.as_ref().unwrap();
+            let planes = entry.separated.as_ref().unwrap();
+            (entry.full.as_ptr(), mask.count, planes.counts[0])
+        };
+        let before = state(&cache);
+        assert_eq!((before.1, before.2), (12_345, 54_321));
+        let mut run = |params: &Preview, options| {
+            let packet = outline(&mut cache, bytes.clone(), params.clone(), options);
+            (packet, state(&cache))
+        };
+        for (min_area_mm2, tolerance_mm, areas) in
+            [(0., 0., 2), (200., 0., 2), (200., 3., 2), (200.1, 0.1, 0)]
+        {
+            let options = Outline {
+                color: red,
+                min_area_mm2,
+                tolerance_mm,
+                ..EXACT
+            };
+            let (packet, after) = run(&params, options);
+            let found = read(&packet.unwrap());
+            // 500 x 40 px at 0.1 mm. The 1,536 px preview would give less.
+            assert_eq!(found.areas, vec![(0, 20_000); areas]);
+            assert_eq!(found.ignored as usize, 2 - areas);
+            assert_eq!(after, before);
+        }
+        let options = Outline {
+            color: red,
+            ..EXACT
+        };
+        let gone = Outline {
+            color: [9; 3],
+            ..EXACT
+        };
+        assert!(run(&params, gone).0.unwrap_err().contains("no longer"));
+        params.distinct = false;
+        assert!(run(&params, options).0.unwrap_err().contains("earlier"));
+        // The refusal leaves the prepared image alone.
+        assert_eq!(run(&params, options).1, before);
+        params.max_colors = None;
+        params.hidden_colors.clear();
+        assert!(run(&params, options).0.unwrap_err().contains("Limit"));
+    }
+
+    // cargo test trace_after_noise_reduction -- --ignored --nocapture
+    #[test]
+    #[ignore = "timing only"]
+    fn trace_after_noise_reduction_at_the_pixel_limit() {
+        let image = image::load_from_memory(&flower()).unwrap();
+        let filter = image::imageops::FilterType::Triangle;
+        let large = image.resize_exact(2048, 4096, filter).to_rgba8();
+        let bytes = encoded(large, ImageFormat::Jpeg);
+        let mut params = limited(2048, 4096, 8);
+        params.settings.noise = Some(enhance::Noise {
+            method: enhance::Method::Bilateral,
+            strength: 100,
+        });
+        let mut cache = None;
+        let start = std::time::Instant::now();
+        let packet = process(&mut cache, bytes.clone(), params.clone()).unwrap();
+        println!("First preview: {:?}", start.elapsed());
+        for (color, count) in palette(&packet, false) {
+            for (min_area_mm2, tolerance_mm) in [(0., 0.), (1., 0.1)] {
+                let options = Outline {
+                    color,
+                    min_area_mm2,
+                    tolerance_mm,
+                    pixel_mm: [100. / 2048.; 2],
+                };
+                let (bytes, params) = (bytes.clone(), params.clone());
+                let start = std::time::Instant::now();
+                let found = read(&outline(&mut cache, bytes, params, options).unwrap());
+                println!(
+                    "{color:?} {count} px {min_area_mm2} {tolerance_mm}: {:?}, {} areas, {} points",
+                    start.elapsed(),
+                    found.areas.len(),
+                    found.points
+                );
+            }
+        }
     }
 }

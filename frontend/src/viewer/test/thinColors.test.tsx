@@ -17,6 +17,7 @@ import { ImageEditor, type ImageDraft } from "../ImageEditor";
 import { headerSize, portableSnapshot, unpackProject } from "../portable";
 import { referenceKey, type Reference } from "../reference";
 import { useEnhancement } from "../useEnhancement";
+import { useTrace } from "../useTrace";
 import type { useReference } from "../useReference";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -204,7 +205,14 @@ function renderEditor(image: ImageDraft["image"]) {
     const enhancement = useEnhancement(image, draft.image);
     return (
       <ImageEditor
-        tool={{ draft, set, cancel: vi.fn(), blocked: false, enhancement }}
+        tool={{
+          draft,
+          set,
+          cancel: vi.fn(),
+          blocked: false,
+          enhancement,
+          trace: useTrace(draft.image),
+        }}
         session={session}
         done={vi.fn()}
       />
