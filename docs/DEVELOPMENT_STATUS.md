@@ -2,7 +2,7 @@
 
 **Phase 04 — Smart Vectorization**
 
-**Step 4.1 — Trace one color into an outline preview**, complete in software. **Its Windows desktop check has not been run.**
+**Step 4.1 — Trace one color into an outline preview**, complete. Its Windows desktop check passed.
 
 Phase 03 is complete, see the [review](PHASE_03_E2E_REPORT.md). Satin and Tatami underlay were brought forward from Phase 06.
 
@@ -115,9 +115,9 @@ The checkout initially contained only a PowerShell cache directory and had no Gi
 
 ## Step 4.1 verification
 
-Checked on 2027-01-02 in a Linux container. **The Windows check `.\tests\reference.ps1 -Trace` has not been run.** The Windows computer could not be reached from the session.
+**On Windows**, the operator ran `.\tests\reference.ps1 -Trace` on `main` after the merge. Both stages, `reference` and `trace`, passed with clean shutdowns, and the DST movements of the plain design were as expected. This covers the real window, WebView2, IPC and the GDI+ images. The script does not judge speed. Its timings are in the evidence folder on that computer and were not read for this record.
 
-The desktop scenario `tests/trace.mjs` ran on Linux instead: the real interface in headless Chromium and the real Rust image commands, behind a temporary replacement for the Tauri window and its IPC. The images of `reference.ps1` were redrawn with Pillow. This does not show that WebView2, the real IPC, the window or GDI+ behave the same. All 17 recorded checks passed.
+**In a Linux container**, before the merge, the numbers below were measured. The desktop scenario `tests/trace.mjs` ran there with the real interface in headless Chromium and the real Rust image commands, behind a temporary replacement for the Tauri window and its IPC. The images of `reference.ps1` were redrawn with Pillow. All 17 recorded checks passed.
 
 | Check | Result |
 | --- | --- |
@@ -141,7 +141,7 @@ One image review read the full diff and found no wrong geometry or data loss. It
 
 Final checks: 680 Python, 187 frontend and 52 Rust tests passed, with 3 Rust timings run separately on request. Ruff, ESLint, Prettier, TypeScript, the Vite build, cargo fmt, cargo check and Clippy passed.
 
-Not checked: the Windows run, a release build, real photographs and scans, and the two starting values on real designs. Nothing was sewn.
+Not checked: speed on Windows, a release build, real photographs and scans, and the two starting values on real designs. Nothing was sewn.
 
 ## Repository maintenance
 
@@ -154,7 +154,7 @@ Not checked: the Windows run, a release build, real photographs and scans, and t
 
 ## Known issues and unverified work
 
-- Trace color has not been tried in the Windows app. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
+- Trace color has not been tried on real artwork. It follows pixels, so blended edges can add slivers of another color. Close to the limit of 100,000 points, zooming took up to half a second per frame without graphics acceleration.
 - The repository has no files saved by older builds for container versions 2 to 10, so CI cannot check that they still open. The review used local files.
 - npm 10 failed during initial peer resolution. npm 11 via npm exec succeeded. npm reported zero vulnerabilities at install time and warned about ESLint 9 end of support.
 - Starlette warned about its HTTPX TestClient adapter. The locked combination passed. Review the adapter and lint stack before updating dependencies.
@@ -170,7 +170,7 @@ Not checked: the Windows run, a release build, real photographs and scans, and t
 
 ## Next planned work
 
-Run `.\tests\reference.ps1 -Trace` on Windows to finish the check of Step 4.1. Close STITCH OS first, keep Windows unlocked and leave the mouse and keyboard alone.
+Try Trace color on real logos and scans in the Windows app, to judge the starting values of 1 mm² and 0.1 mm.
 
 The next step in the [execution order](DEVELOPMENT_ROADMAP.md#execution-order) is the proposed Step 4.2, which creates editable objects from the preview. It is not authorized yet.
 

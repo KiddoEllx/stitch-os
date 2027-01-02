@@ -103,7 +103,7 @@ State evidence for stitch values as one of three levels: **guess**, **published*
 
 | Step | Scope | State |
 | --- | --- | --- |
-| 4.1 | [Trace one separated color](STITCH_VISUALIZATION.md#trace-color) into an outline preview | Complete in software, the Windows desktop check `-Trace` has not been run |
+| 4.1 | [Trace one separated color](STITCH_VISUALIZATION.md#trace-color) into an outline preview | Complete |
 | 4.2 | Create editable objects from the preview, with Undo | Proposed |
 | 4.3 | Trace all colors with shared edges, without gaps between neighbors | Proposed |
 | 4.4 | Smooth curves and keep sharp corners | Proposed |
